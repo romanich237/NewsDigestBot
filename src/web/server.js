@@ -9,6 +9,8 @@ const {
   validate,
 } = require("../services/configuration");
 const { testLlm, testTelegram } = require("./connection_tests");
+const { check } = require("../updater");
+const { updateSettings, readJson } = require("../services/auto_updater");
 const {
   clientIp,
   digest,
@@ -40,6 +42,8 @@ function createWebServer(context) {
   const tests = new Map();
   const limits=new Map();
   let loginActive=0;
+  let updateCheck = null;
+  let lastUpdateCheck = 0;
   let lastAlert=0;
   function notify(req,event,suspicious=false){if(!config.web.login_notifications||!notifyLogin)return;if(suspicious&&Date.now()-lastAlert<60000)return;if(suspicious)lastAlert=Date.now();Promise.resolve(notifyLogin(event+"\nIP: "+clientIp(req)+"\nВремя: "+new Date().toISOString())).catch(()=>{});}
   function rate(key,max,ms){const now=Date.now();for(const [k,v] of limits)if(v.until<=now)limits.delete(k);if(!limits.has(key)&&limits.size>=2000)return false;const v=limits.get(key)||{count:0,until:now+ms};if(v.count>=max)return false;v.count++;limits.set(key,v);return true;}
@@ -202,6 +206,16 @@ function createWebServer(context) {
       if (url.pathname === "/api/run" && req.method === "POST") {
         if (config.setup?.completed !== true) return send(403, {error:"Сначала заверши первоначальную настройку"});
         return send(200, { ok: true, sent: await runNow() });
+      }
+      if (url.pathname === "/api/update/check" && req.method === "POST") {
+        if (updateCheck) return send(409, {error:"Проверка уже выполняется"});
+        if (Date.now() - lastUpdateCheck < 15000) return send(429, {error:"Повтори проверку через 15 секунд"});
+        lastUpdateCheck = Date.now();
+        updateCheck = check(root, updateSettings(config), true);
+        try {
+          await updateCheck;
+          return send(200, readJson(path.join(root, ".updates/status.json"), {}));
+        } finally { updateCheck = null; }
       }
       if (url.pathname === "/api/state" && req.method === "GET") {
         let updates = {};

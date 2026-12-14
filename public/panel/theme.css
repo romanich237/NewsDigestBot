@@ -58,3 +58,10 @@
   .login-bottom .theme-toggle { min-height:44px; }
   .mobile-navigation { min-width:0; }
 }
+
+.sidebar-footer .update-check { margin-bottom:8px; font-size:12px; }
+.mobile-update-check { display:none; }
+@media(max-width:760px) {
+  .sidebar-footer .update-check { display:none; }
+  .mobile-update-check { display:inline-flex; min-height:40px; font-size:11px; padding:6px 8px; white-space:normal; line-height:1.2; max-width:104px; }
+}

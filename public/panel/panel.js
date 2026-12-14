@@ -78,10 +78,10 @@ const META = {
   vk:["ВКонтакте","Токен с правом wall.post и положительный ID сообщества"],
   mastodon:["Mastodon","Адрес любого совместимого сервера и токен с правом write:statuses"],
   group_id:["ID сообщества","Числовой ID без минуса"],
-  visibility:["Видимость","public, unlisted или private"],
+  visibility:["Видимость","Кто сможет видеть публикацию"],
   max_chars:["Лимит символов","Укажи лимит площадки"],
   mastodon_api:["Mastodon API","Личная лента, список, хэштег или публичная лента"],
-  timeline:["Тип ленты","home, list, tag, public или local"],
+  timeline:["Тип ленты","Выбери ленту для сбора новостей"],
   list_id:["ID списка","Числовой ID списка Mastodon"],
   hashtag:["Хэштег","Без символа #"],
   fallback_only:["Только запасной источник","Запрашивать при недостатке свежих новостей"],
@@ -157,7 +157,7 @@ const META = {
     "Здесь можно указать OpenAI-совместимый API. Для пользовательского JSON-источника задаются URL, метод и пути к данным.",
   ],
   base_url: [
-    "Base URL сервиса",
+    "Базовый адрес сервиса",
     "Базовый адрес API с нужной версией, например https://api.example.com/v1. В своём API также можно указать полный /chat/completions.",
   ],
   api_key: [
@@ -182,7 +182,7 @@ const META = {
   ],
   token_parameter: [
     "Поле лимита токенов",
-    "Большинство совместимых серверов принимает max_tokens; некоторые модели требуют max_completion_tokens. Выбери согласно документации сервиса.",
+    "Обычный лимит подходит большинству сервисов. Для моделей с рассуждениями может требоваться лимит всего ответа. Выбери по документации сервиса.",
   ],
   news_sources: [
     "Источники",
@@ -406,7 +406,7 @@ const META = {
   ],
   period: [
     "Период квоты",
-    "day — день, month — месяц, provider — условия сервиса.",
+    "Период действия квоты запросов.",
   ],
   note: ["Примечание", "Пояснение, которое будет видно в статистике API."],
   web: [
@@ -427,7 +427,7 @@ const META = {
     "Изображения ищутся по заголовку и описанию. Автор и Unsplash указываются при отправке.",
   ],
   access_key: [
-    "Unsplash Access Key",
+    "Ключ доступа Unsplash",
     "Создай приложение в Unsplash Developers. Ключ скрывается после сохранения.",
   ],
   orientation: [
@@ -444,18 +444,18 @@ const ENUMS = {
     ["custom", "Свой API"],
   ],
   "ai.format": [
-    ["rich_html", "Rich HTML — таблицы и блоки"],
-    ["html", "Обычный HTML"],
+    ["rich_html", "Расширенное оформление — таблицы и блоки"],
+    ["html", "Обычное оформление"],
   ],
   "digest.mode": [
     ["single", "Отдельные посты"],
     ["digest", "Общий дайджест"],
   ],
-  "telegram.parse_mode": [["HTML", "HTML"]],
-  "backup_ai.token_parameter": [["max_tokens", "max_tokens"], ["max_completion_tokens", "max_completion_tokens"]],
+  "telegram.parse_mode": [["HTML", "Форматированный текст (HTML)"]],
+  "backup_ai.token_parameter": [["max_tokens", "Обычный лимит токенов"], ["max_completion_tokens", "Лимит ответа с рассуждениями"]],
   "custom.token_parameter": [
-    ["max_tokens", "max_tokens"],
-    ["max_completion_tokens", "max_completion_tokens"],
+    ["max_tokens", "Обычный лимит токенов"],
+    ["max_completion_tokens", "Лимит ответа с рассуждениями"],
   ],
   "schedule.timezone": window.PanelFields.timezones,
   "images.provider": [["unsplash", "Unsplash"]],
@@ -543,10 +543,10 @@ function renderField(key, value, parts, parent) {
   const full = parts.join(".");
   if (HIDDEN.has(full)) return;
   let meta = META[key] || [
-    key.replace(/_/g, " "),
+    "Дополнительный параметр",
     "Дополнительная настройка. Значение сохраняется в конфигурации сервера.",
   ];
-  if (full === "news_sources.telegram") meta = ["Telegram-каналы", "Парсинг публичных веб-страниц t.me/s без аккаунта и API-ключа."];
+  if (full === "news_sources.telegram") meta = ["Telegram-каналы", "Сбор данных с публичных веб-страниц t.me/s без аккаунта и API-ключа."];
   if (key === "type" && parts[0] === "news_sources")
     meta = [
       "Формат источника",
@@ -652,6 +652,10 @@ function renderField(key, value, parts, parent) {
   copy.append(node("label", { for: id }, meta[0]));
   let input;
   let choices = ENUMS[full];
+  if (key === "visibility") choices = [["public","Для всех"],["unlisted","Без отображения в общих лентах"],["private","Только подписчики"]];
+  if (key === "timeline") choices = [["home","Личная лента"],["list","Список"],["tag","Хэштег"],["public","Общая лента"],["local","Локальная лента сервера"]];
+  if (key === "period") choices = [["day","День"],["month","Месяц"],["provider","По условиям сервиса"]];
+  if (key === "method") choices = [["GET","Получение данных"],["POST","Отправка запроса"]];
   if (key === "type" && parts[0] === "telegram")
     choices = [
       ["channel", "Канал"],
@@ -1065,6 +1069,20 @@ $("setupNext").onclick = async () => {
 $("activate").onclick = () => save(true);
 $("saveDraft").onclick = () => save();
 $("refresh").onclick = refresh;
+for (const button of document.querySelectorAll("[data-update-check]")) {
+  button.onclick = async () => {
+    const buttons = [...document.querySelectorAll("[data-update-check]")];
+    buttons.forEach(b => { b.disabled = true; b.textContent = "Проверяем…"; });
+    try {
+      const result = await api("/api/update/check", {});
+      message(result.updateAvailable
+        ? "Доступно обновление (" + result.available.slice(0,8) + "). " + (config.updates?.enabled !== false && config.updates?.autoInstall !== false ? "Автообновление установит его по расписанию." : "Автоматическая установка отключена.")
+        : "Установлена актуальная версия.");
+      await refresh();
+    } catch (error) { message(error.message, true); }
+    finally { buttons.forEach(b => { b.disabled = false; b.textContent = "Проверить обновления"; }); }
+  };
+}
 $("runNow").onclick = async () => {
   if (
     !confirm(
