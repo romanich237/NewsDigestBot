@@ -561,6 +561,9 @@ function renderField(key, value, parts, parent) {
   if (full === "telegram.max_post_chars") meta = ["Лимит публикации в Telegram","100–4096 видимых символов, включая подпись. Ограничение не влияет на другие соцсети."];
   if (full === "publication.vk.max_chars") meta = ["Лимит публикации ВКонтакте","100–4096 символов вместе со ссылкой на оригинал."];
   if (full === "publication.mastodon.max_chars") meta = ["Лимит публикации Mastodon","100–10000 символов вместе со ссылкой и хэштегами. Укажи не больше лимита своего сервера (обычно 500)."];
+  if (parts[0] === "news_sources" && key === "language") meta = ["Язык новостей","Выбери язык материалов. Код сохраняется автоматически."];
+  if (parts[0] === "news_sources" && key === "country") meta = ["Страна","Выбери страну, по которой искать новости. Доступность зависит от источника."];
+  if (parts[0] === "news_sources" && key === "page_size") meta = ["Новостей за запрос","Выбери готовое количество или введи своё. Ограничения зависят от тарифа источника."];
   if (full === "news_sources.telegram") meta = ["Telegram-каналы", "Сбор данных с публичных веб-страниц t.me/s без аккаунта и API-ключа."];
   if (key === "type" && parts[0] === "news_sources")
     meta = [
@@ -667,6 +670,13 @@ function renderField(key, value, parts, parent) {
   copy.append(node("label", { for: id }, meta[0]));
   let input;
   let choices = ENUMS[full];
+  const localeField = parts[0] === "news_sources" && ["language","country"].includes(key) && ["newsapi","gnews","mediastack","google_news"].includes(parts[1]);
+  if (localeField) {
+    choices = window.PanelFields.localeChoices(parts[1],key);
+    if (key === "country" && parts[1] === "gnews") choices.unshift(["","Все страны"]);
+    if (!choices.some(([code])=>code===value)) choices.unshift([String(value ?? ""),"Текущее значение ("+(value || "не задано")+")"]);
+    choices = [...choices,["__other__","Другой код…"]];
+  }
   if (key === "visibility") choices = [["public","Для всех"],["unlisted","Без отображения в общих лентах"],["private","Только подписчики"]];
   if (key === "timeline") choices = [["home","Личная лента"],["list","Список"],["tag","Хэштег"],["public","Общая лента"],["local","Локальная лента сервера"]];
   if (key === "period") choices = [["day","День"],["month","Месяц"],["provider","По условиям сервиса"]];
@@ -698,6 +708,14 @@ function renderField(key, value, parts, parent) {
       input.append(node("option", { value: v }, label));
     input.value = value;
     input.onchange = () => {
+      if (localeField && input.value === "__other__") {
+        const old = parts.reduce((obj,k)=>obj?.[k],config);
+        const custom = window.prompt(key==="language"?"Код языка из двух букв":"Код страны из двух букв",old || "");
+        if (!custom || !/^[a-z]{2}$/i.test(custom.trim())) { input.value=old; return; }
+        const code=key==="country"&&parts[1]==="google_news"?custom.trim().toUpperCase():custom.trim().toLowerCase();
+        if (![...input.options].some(o=>o.value===code)) input.insertBefore(node("option",{value:code},"Другой код ("+code+")"),input.lastChild);
+        input.value=code;
+      }
       setValue(parts, input.value);
       if (full === "ai.provider") {
         const provider = "custom";
@@ -798,6 +816,29 @@ function renderField(key, value, parts, parent) {
       handler();
     };
     control.append(toggle);
+  } else if (key === "page_size" && parts[0] === "news_sources") {
+    const presets = node("div",{class:"sample-presets"});
+    const values = parts[1] === "gnews" ? [5,10,20,50,100] : [10,20,30,50,100];
+    input.min="1";
+    input.max="100";
+    input.step="1";
+    const sync = () => {
+      for(const button of presets.children) {
+        const selected=Number(button.dataset.value)===Number(input.value);
+        button.classList.toggle("selected",selected);
+        button.setAttribute("aria-pressed",String(selected));
+      }
+    };
+    const change=input.oninput;
+    input.oninput=()=>{sync();if(input.value!==""&&input.checkValidity())change();};
+    for(const amount of values) {
+      const button=node("button",{type:"button",class:"secondary"},String(amount));
+      button.dataset.value=String(amount);
+      button.onclick=()=>{input.value=String(amount);input.oninput();};
+      presets.append(button);
+    }
+    sync();
+    control.append(presets,input);
   } else control.append(input);
   if (full === "telegram.bot_token") {
     const state = node(

@@ -371,3 +371,8 @@
 @media(max-width:600px){.api-stat-grid{grid-template-columns:1fr;gap:8px}.api-service-row{grid-template-columns:1fr 1fr;gap:8px}.api-service-row>div:first-child{grid-column:1/-1}.api-stat-card strong{font-size:20px}}
 
 .editor-preview { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.sample-presets { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+.sample-presets button { flex:1 0 auto; min-width:40px; min-height:36px; padding:6px 10px; font-variant-numeric:tabular-nums; }
+.sample-presets button.selected, [data-theme="dark"] .sample-presets button.selected { background:var(--soft); border-color:var(--accent); color:var(--text); font-weight:700; }
+@media(max-width:760px){.sample-presets button{min-height:44px;}}
