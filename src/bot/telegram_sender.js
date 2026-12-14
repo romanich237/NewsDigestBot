@@ -5,6 +5,7 @@ const {
   sendFormatted,
   sanitizeTelegramHtml,
 } = require("../services/post_format");
+const { emojiHtml } = require("../services/telegram_entities");
 const { Telegraf, Markup } = require("telegraf");
 const { escapeHtml, validHttpUrl } = require("../utils");
 const { ImageProvider } = require("../services/image_provider");
@@ -186,7 +187,8 @@ class TelegramSender {
       ],
       [Markup.button.callback("⏱ Интервал сбора", "ask_interval")],
       [Markup.button.callback("⏳ Пауза между постами", "ask_post_interval")],
-      [Markup.button.callback("📝 Изменить футер", "ask_footer")],
+      [Markup.button.callback("📝 Изменить подпись", "ask_footer")],
+      [Markup.button.callback("Получить HTML эмодзи", "emoji_html")],
       [Markup.button.callback("⬅️ Назад", "panel")],
     ]);
   }
@@ -207,7 +209,7 @@ class TelegramSender {
         return ctx.reply('Запрос входа в веб-панель. Сверь код с браузером: '+v.code+'\nПодтверждай только собственный вход.',Markup.inlineKeyboard([[Markup.button.callback('Подтвердить','auth_yes_'+link),Markup.button.callback('Отклонить','auth_no_'+link)]]));
       }
       return ctx.reply(
-        "Привет! Я NewsDigestBot.\n\nКоманды:\n/panel — панель управления кнопками\n/preview — собрать и отправить дайджест в этот чат\n/digest — пересобрать дайджест\n/api — статистика API (только разрешённому пользователю).",
+        "Привет! Я NewsDigestBot.\n\nКоманды:\n/panel — панель управления кнопками\n/emoji — получить HTML премиум-эмодзи\n/preview — собрать и отправить дайджест в этот чат\n/digest — пересобрать дайджест\n/api — статистика API (только разрешённому пользователю).",
         Markup.inlineKeyboard([
           [Markup.button.callback("🎛 Открыть панель", "panel")],
         ]),
@@ -217,6 +219,17 @@ class TelegramSender {
       if(ctx.chat?.type!=='private'||!this.twoFactor?.decide(ctx.match[2],ctx.from.id,ctx.match[1]==='yes'))return ctx.answerCbQuery('Запрос истёк или уже обработан.');
       await ctx.answerCbQuery();
       await ctx.editMessageText(ctx.match[1]==='yes'?'Вход подтверждён. Вернись в браузер.':'Вход отклонён.');
+    });
+    this.bot.command("emoji", async ctx => {
+      if (ctx.chat.type !== "private") return ctx.reply("Отправь команду в личном чате с ботом.");
+      const message = ctx.message;
+      const entities = message.entities || [];
+      if (entities.some(e => e.type === "custom_emoji")) {
+        const offset = message.text.indexOf(" ");
+        if (offset >= 0) return this.replyEmojiHtml(ctx, message.text.slice(offset+1), entities.filter(e=>e.offset>offset).map(e=>({...e,offset:e.offset-offset-1})));
+      }
+      this.awaiting.set(ctx.chat.id, "emoji");
+      await ctx.reply("Отправь премиум-эмодзи или текст с ними. Я верну HTML для подписи под постами.");
     });
     this.bot.command("panel", async (ctx) => this.sendPanel(ctx.chat.id));
     const run = async (ctx) => {
@@ -307,6 +320,12 @@ class TelegramSender {
       this.awaiting.set(ctx.chat.id, "post_interval");
       await ctx.reply("Пауза между постами в минутах: 5, 1-5, 60 (час), 60-120 (1–2 часа), 0 (выключить).");
     });
+    this.bot.action("emoji_html", async ctx => {
+      await ctx.answerCbQuery();
+      if (ctx.chat.type !== "private") return ctx.reply("Открой личный чат с ботом.");
+      this.awaiting.set(ctx.chat.id, "emoji");
+      await ctx.reply("Отправь премиум-эмодзи или текст с ними.");
+    });
     this.bot.action("ask_footer", async (ctx) => {
       if (!this.isAllowed(ctx)) return ctx.answerCbQuery("Нет доступа.");
       await ctx.answerCbQuery();
@@ -328,7 +347,15 @@ class TelegramSender {
     this.bot.on("text", async (ctx) => {
       const mode = this.awaiting.get(ctx.chat.id);
       const txt = String(ctx.message?.text || "").trim();
-      if (!mode || txt.startsWith("/")) return;
+      if (txt.startsWith("/")) return;
+      const entities = ctx.message.entities || [];
+      const hasEmoji = entities.some(e => e.type === "custom_emoji");
+      if (ctx.chat.type === "private" && (mode === "emoji" || (!mode && hasEmoji))) {
+        if (!hasEmoji) return ctx.reply("В сообщении нет премиум-эмодзи. Отправь эмодзи из пользовательского набора Telegram.");
+        this.awaiting.delete(ctx.chat.id);
+        return this.replyEmojiHtml(ctx, ctx.message.text, entities);
+      }
+      if (!mode) return;
       if (mode === "post_interval") {
         const match = txt.match(/^(\d{1,4})(?:\s*[-–—]\s*(\d{1,4}))?$/);
         if (!match) return ctx.reply("Введите число или диапазон, например 5 или 1-5.");
@@ -377,16 +404,23 @@ class TelegramSender {
             return ctx.reply(
               "Слишком длинный текст (макс.300 символов). Попробуйте ещё раз.",
             );
-          this.cfg.footer_text = txt;
+          const html = hasEmoji ? emojiHtml(ctx.message.text, entities) : this.linkifyMentions(txt);
+          if (html.length > 800) return ctx.reply("HTML подписи длиннее 800 символов. Сократи текст.");
+          this.cfg.footer_text = sanitizeTelegramHtml(html, 800);
           this.persist();
           this.awaiting.delete(ctx.chat.id);
-          await ctx.reply(`✅ Футер обновлён:\n${this.linkifyMentions(txt)}`, {
+          await ctx.reply(`✅ Футер обновлён:\n${this.cfg.footer_text}`, {
             parse_mode: "HTML",
             ...this.settingsKb(),
           });
         }
       }
     });
+  }
+  async replyEmojiHtml(ctx, text, entities) {
+    const html = emojiHtml(text, entities);
+    if (html.length > 3500) return ctx.reply("Слишком длинное сообщение. Отправь эмодзи небольшими группами.");
+    await ctx.reply("Скопируй HTML и вставь в поле «Подпись под постами» в веб-панели:\n\n<pre>" + escapeHtml(html) + "</pre>", {parse_mode:"HTML"});
   }
   async launch() {
     return this.bot.launch();

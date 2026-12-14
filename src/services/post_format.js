@@ -46,7 +46,13 @@ function limitPost(html, maximum) {
       ended = true;
       return;
     }
-    for (const child of node.children || []) trim(child);
+    if (node.name === "tg-emoji") {
+      const size = $(node).text().length;
+      if (ended || size > remaining) { if (!ended) { $(node).replaceWith("…"); ended = true; } else $(node).remove(); }
+      else remaining -= size;
+      return;
+    }
+    for (const child of [...(node.children || [])]) trim(child);
   }
   trim($.root()[0]);
   $("a,b,strong,i,em,u,s,strike,del,code,pre,blockquote,p,li,ul,ol,table,tr,td,th,details,summary,span").each((_, node) => {
@@ -97,6 +103,7 @@ function sanitizeTelegramHtml(value, maxLength = 800) {
     "pre",
     "blockquote",
     "tg-spoiler",
+    "tg-emoji",
     "br",
   ]);
   const token = /<\/?([a-z][a-z0-9-]*)(?:\s+[^<>]*)?>/gi;
@@ -106,6 +113,15 @@ function sanitizeTelegramHtml(value, maxLength = 800) {
       throw new Error(`Недопустимый HTML-тег: ${match[1]}`);
   if (/<(?:script|style|iframe|object|form|input|img)\b/i.test(text))
     throw new Error("Недопустимый HTML в подписи");
+  for (const emoji of text.matchAll(/<tg-emoji\b[^>]*>/gi)) {
+    if (!/^<tg-emoji\s+emoji-id=(["'])\d{1,30}\1\s*>$/i.test(emoji[0]))
+      throw new Error("Премиум-эмодзи: нужен числовой emoji-id");
+  }
+  const parsed = cheerio.load(text, {}, false);
+  parsed("tg-emoji").each((_, el) => {
+    if (!parsed(el).text().trim() || parsed(el).children().length)
+      throw new Error("Внутри tg-emoji должен быть обычный эмодзи");
+  });
   for (const anchor of text.matchAll(/<a\b[^>]*>/gi)) {
     const link = anchor[0].match(/^<a\s+href\s*=\s*(["'])(.*?)\1\s*>$/i);
     if (!link || !/^(https?:\/\/|tg:\/\/|mailto:)/i.test(link[2]))

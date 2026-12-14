@@ -15,6 +15,7 @@ const ALLOWED_TAGS = new Set([
   "PRE",
   "BLOCKQUOTE",
   "TG-SPOILER",
+  "TG-EMOJI",
   "BR",
 ]);
 
@@ -91,6 +92,19 @@ function createHtmlEditor(value, onChange) {
       );
   };
   toolbar.append(link);
+  const emoji = document.createElement("button");
+  emoji.type = "button";
+  emoji.textContent = "Премиум-эмодзи";
+  emoji.onclick = () => {
+    const id = window.prompt("Отправь эмодзи боту командой /emoji и скопируй emoji-id.");
+    if (!id || !/^\d{1,30}$/.test(id.trim())) return;
+    const fallback = window.prompt("Обычный эмодзи для отображения", "⭐");
+    if (!fallback || /[<>&]/.test(fallback)) return;
+    const start = textarea.selectionStart, end = textarea.selectionEnd;
+    textarea.setRangeText(`<tg-emoji emoji-id="${id.trim()}">${fallback}</tg-emoji>`, start, end, "end");
+    textarea.dispatchEvent(new Event("input", {bubbles:true}));
+  };
+  toolbar.append(emoji);
 
   const update = () => {
     preview.innerHTML =
