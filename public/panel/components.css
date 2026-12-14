@@ -369,3 +369,5 @@
 .api-quota-row progress {grid-column:1/-1;width:100%;height:7px;accent-color:var(--accent);}
 .api-stat-note {color:var(--muted);font-size:12px;margin-top:14px;}
 @media(max-width:600px){.api-stat-grid{grid-template-columns:1fr;gap:8px}.api-service-row{grid-template-columns:1fr 1fr;gap:8px}.api-service-row>div:first-child{grid-column:1/-1}.api-stat-card strong{font-size:20px}}
+
+.editor-preview { white-space: pre-wrap; overflow-wrap: anywhere; }

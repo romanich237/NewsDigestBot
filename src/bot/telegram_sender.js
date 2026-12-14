@@ -79,13 +79,13 @@ class TelegramSender {
   formatDigest(items) {
     const lines = items.map(entry => this.formatNews(entry));
     const footer = this.footer();
-    if (footer) lines.push(footer);
-    return lines.join("\n\n");
+    const body = lines.join("\n\n");
+    return footer ? body + (/^\n/.test(footer) ? "" : "\n\n") + footer : body;
   }
   formatSingle(item, idx) {
     const body = this.formatNews(item);
     const footer = this.footer();
-    const tail = footer ? "\n\n" + footer : "";
+    const tail = footer ? (/^\n/.test(footer) ? "" : "\n\n") + footer : "";
     const maximum = telegramLimit(this.config);
     const budget = maximum - visibleLength(tail);
     if (budget < 1) return limitPost(body, maximum);

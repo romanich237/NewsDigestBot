@@ -66,6 +66,23 @@ function telegramLimit(config) {
 }
 async function sendFormatted(telegram, chatId, html, config) {
   html = limitPost(html, telegramLimit(config));
+  // Rich HTML collapses literal whitespace; explicit breaks preserve intentional blank lines.
+  if (outputFormat(config) === "rich_html") {
+    const $ = cheerio.load(html, {}, false);
+    function preserve(node) {
+      if (["pre","code","tg-emoji","table","thead","tbody","tr","ul","ol"].includes(node.name)) return;
+      for (const child of [...(node.children || [])]) {
+        if (child.type === "text" && child.data.includes("\n")) {
+          const parts = child.data.split("\n");
+          $(child).replaceWith(parts.map(part => part.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")).join("<br>"));
+        } else preserve(child);
+      }
+    }
+    preserve($.root()[0]);
+    html = $.html();
+  } else {
+    html = html.replace(/<br\s*\/?\s*>/gi,"\n");
+  }
   if (outputFormat(config) === "rich_html")
     return telegram.callApi("sendRichMessage", {
       chat_id: chatId,
@@ -87,8 +104,8 @@ function bodyFor(entry, config) {
     : null;
 }
 function sanitizeTelegramHtml(value, maxLength = 800) {
-  const text = String(value || "").trim();
-  if (!text) return "";
+  const text = String(value || "").replace(/\r\n?/g, "\n");
+  if (!text.trim()) return "";
   if (text.length > maxLength)
     throw new Error(`HTML-текст длиннее ${maxLength} символов`);
   const allowed = new Set([
