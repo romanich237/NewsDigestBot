@@ -1,6 +1,7 @@
 const path = require("path");
 const fs = require("fs");
 const ROOT = path.resolve(__dirname, "..");
+fs.mkdirSync(path.join(ROOT, "logs"), { recursive: true });
 const { AutoUpdater, recoverUpdate } = require("./services/auto_updater");
 recoverUpdate(ROOT);
 const cron = require("node-cron");
