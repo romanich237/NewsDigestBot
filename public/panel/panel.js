@@ -171,6 +171,14 @@ const META = {
     "Публикаций на канал",
     "Количество последних текстовых публикаций (1–20).",
   ],
+  reddit: ["Reddit", "Публичные RSS-ленты сообществ. Доступность зависит от Reddit."],
+  subreddits: ["Сообщества Reddit", "Например r/technology, по одному на строку."],
+  mastodon: ["Mastodon", "RSS публичных аккаунтов и хештегов."],
+  feeds: ["Адреса Mastodon", "Например https://mastodon.social/@user или https://mastodon.social/tags/technology."],
+  google_news: ["Google News", "Поиск новостей через неофициальные RSS-ленты."],
+  queries: ["Поисковые запросы", "Например кибербезопасность или искусственный интеллект. По одному на строку."],
+  limit: ["Публикаций на источник", "От 1 до 50."],
+  max_post_chars: ["Лимит символов поста", "0 — без дополнительного ограничения. 100–4096 — максимум видимых символов сообщения, включая подпись и источник."],
   rss_feeds: [
     "RSS-ленты",
     "Полные HTTP(S)-адреса RSS, по одному на строку. Например https://habr.com/ru/rss/all/all/. Ключ не требуется.",
@@ -1030,7 +1038,7 @@ function renderRoute() {
     rss = feeds.rss_feeds?.length || 0,
     tg = feeds.telegram?.enabled ? feeds.telegram.channels?.length || 0 : 0,
     custom = (feeds.custom || []).filter((x) => x.enabled !== false).length,
-    apis = ["newsapi", "gnews", "mediastack"].filter(
+    apis = ["newsapi", "gnews", "mediastack", "reddit", "mastodon", "google_news"].filter(
       (k) => feeds[k]?.enabled,
     ).length,
     provider =

@@ -3,6 +3,7 @@ const { writeEnv, normalizeConfig } = require("./env_config");
 const path = require("path");
 const { resolveLlm } = require("./llm_config");
 const { normalizeChannel } = require("./telegram_source");
+const { subreddit, mastodonFeed } = require("./social_sources");
 const { updateSettings } = require("./auto_updater");
 const { validChatId } = require("../../scripts/configure_telegram");
 const { sanitizeTelegramHtml } = require("./post_format");
@@ -147,6 +148,7 @@ function validate(config, ready = false) {
   } catch (error) {
     errors.push(`Подпись: ${error.message}`);
   }
+  fail(Number.isInteger(config.digest.max_post_chars) && (config.digest.max_post_chars === 0 || (config.digest.max_post_chars >= 100 && config.digest.max_post_chars <= 4096)), "Лимит поста: 0 (выключен) или 100–4096 символов");
   number(config.digest.items_count, 1, 30, "Количество новостей");
   for (const key of ["russia_focused", "international"])
     number(config.digest[key], 0, 30, "Количество новостей в категории");
@@ -219,6 +221,29 @@ function validate(config, ready = false) {
     }
     number(tgSources.max_posts, 1, 20, "Telegram: публикаций на канал");
     number(tgSources.timeout_ms, 1000, 30000, "Telegram: таймаут");
+  }
+  for (const [service, field, check] of [
+    ["reddit", "subreddits", subreddit],
+    ["mastodon", "feeds", mastodonFeed],
+    ["google_news", "queries", value => { if (typeof value !== "string" || !value.trim() || value.length > 300) throw new Error("query"); }]
+  ]) {
+    const settings = config.news_sources[service];
+    if (!settings) continue;
+    fail(typeof settings.enabled === "boolean", service + ": выбери да или нет");
+    const values = settings[field];
+    fail(Array.isArray(values) && values.length <= 20, service + ": не более 20 источников");
+    if (Array.isArray(values)) {
+      if (settings.enabled) fail(values.length > 0, service + ": добавь источник");
+      for (const value of values) {
+        try { check(value); } catch { errors.push(service + ": неверный источник"); }
+      }
+    }
+    fail(Number.isInteger(settings.limit), service + ": лимит должен быть целым");
+    number(settings.limit, 1, 50, service + ": публикаций на источник");
+    if (service === "google_news") {
+      fail(/^[a-z]{2}$/i.test(settings.language || ""), "Google News: язык из двух букв");
+      fail(/^[A-Z]{2}$/.test(settings.country || ""), "Google News: страна из двух заглавных букв");
+    }
   }
   const newsApiCategories = new Set([
     "business",

@@ -2,6 +2,7 @@ const axios = require("axios");
 const Parser = require("rss-parser");
 const path = require("path");
 const ProxyPool = require("./proxy_pool");
+const { subreddit, mastodonFeed, googleFeed, fetchFeed } = require("./social_sources");
 const { normalizeChannel, fetchChannel } = require("./telegram_source");
 const {
   getByPath,
@@ -271,14 +272,37 @@ class NewsFetcher {
     }
     return out;
   }
+  async fetchSocial(service) {
+    const settings = this.config.news_sources[service];
+    if (!settings?.enabled) return [];
+    const urls = service === "reddit"
+      ? settings.subreddits.map(value => "https://www.reddit.com/r/" + subreddit(value) + "/new/.rss")
+      : service === "mastodon"
+        ? settings.feeds.map(mastodonFeed)
+        : settings.queries.map(query => googleFeed(query, settings.language, settings.country));
+    const out = [];
+    for (const url of new Set(urls)) {
+      try {
+        const items = await fetchFeed(url, service, settings.limit);
+        this.tracker?.trackHttp(service, "news.fetch");
+        out.push(...items.filter(item => this.isAllowed(item)));
+      } catch (error) {
+        console.error("[" + service + "] " + (error.response?.status ? "HTTP " + error.response.status : "не удалось получить RSS"));
+      }
+    }
+    return out;
+  }
   async fetchAll() {
-    const [rss, api, custom, telegram] = await Promise.all([
+    const [rss, api, custom, telegram, reddit, mastodon, googleNews] = await Promise.all([
       this.fetchRss(),
       this.fetchNewsApi(),
       this.fetchCustom(),
       this.fetchTelegram(),
+      this.fetchSocial("reddit"),
+      this.fetchSocial("mastodon"),
+      this.fetchSocial("google_news"),
     ]);
-    const all = [...rss, ...api, ...custom, ...telegram]
+    const all = [...rss, ...api, ...custom, ...telegram, ...reddit, ...mastodon, ...googleNews]
       .filter(
         (x) =>
           Date.now() - new Date(x.publishedAt).getTime() <=

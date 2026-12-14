@@ -1,5 +1,7 @@
 const {
   bodyFor,
+  limitPost,
+  visibleLength,
   sendFormatted,
   sanitizeTelegramHtml,
 } = require("../services/post_format");
@@ -95,11 +97,15 @@ class TelegramSender {
     const body = bodyFor(item, this.config);
     const lines = body ? [body] : [`${idx}. ${emoji} <b>${t}</b>`, ""];
     if (!body && s) lines.push(s);
-    if (this.digestCfg.show_source !== false)
-      lines.push("", `Источник: ${srcHtml}`);
+    const suffix = [];
+    if (this.digestCfg.show_source !== false) suffix.push("", `Источник: ${srcHtml}`);
     const footer = this.footer();
-    if (footer) lines.push("", footer);
-    return lines.join("\n");
+    if (footer) suffix.push("", footer);
+    const tail = suffix.length ? "\n" + suffix.join("\n") : "";
+    const maximum = this.digestCfg.max_post_chars || 0;
+    const budget = maximum - visibleLength(tail);
+    if (maximum && budget < 1) return limitPost(tail.trim(), maximum);
+    return (maximum ? limitPost(lines.join("\n"), budget) : lines.join("\n")) + tail;
   }
   async sendImage(item, chatId) {
     const image = await this.images.find(item);
@@ -125,7 +131,18 @@ class TelegramSender {
     if ((this.digestCfg.mode || "digest") === "single")
       return this.sendSingles(items, chatId);
     if (this.config.images?.enabled) await this.sendImage(items[0], chatId);
+    const maximum = this.digestCfg.max_post_chars || 0;
     const html = this.formatDigest(items);
+    if (maximum && visibleLength(html) > maximum) {
+      // Do not silently drop news from a digest that has been marked as sent.
+      const messages = [];
+      for (let i = 0; i < items.length; i++) {
+        const part = this.formatSingle(items[i], i + 1);
+        await sendFormatted(this.bot.telegram, chatId, part, this.config);
+        messages.push(part);
+      }
+      return messages.join("\n");
+    }
     await sendFormatted(this.bot.telegram, chatId, html, this.config);
     return html;
   }
