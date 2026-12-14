@@ -25,6 +25,8 @@ class TelegramSender {
     this.onApi = onApi;
     this.awaiting = new Map();
     this.manualPreviews = new Map();
+    this.pollingTask = null;
+    this.pollingAbort = null;
     this.saveConfig = null;
     this.bot.use(async (ctx, next) => {
       if (!this.isAllowed(ctx)) {
@@ -427,11 +429,72 @@ class TelegramSender {
     if (html.length > 3500) return ctx.reply("Слишком длинное сообщение. Отправь эмодзи небольшими группами.");
     await ctx.reply("Скопируй HTML и вставь в поле «Подпись под постами» в веб-панели:\n\n<pre>" + escapeHtml(html) + "</pre>", {parse_mode:"HTML"});
   }
-  async launch() {
-    return this.bot.launch();
+  launch(onState = () => {}) {
+    if (this.pollingTask) return this.pollingTask;
+    const controller = new AbortController();
+    this.pollingAbort = controller;
+    const signal = controller.signal;
+    const pause = ms => new Promise(resolve => {
+      if (signal.aborted) return resolve();
+      const done = () => { clearTimeout(timer); signal.removeEventListener("abort",done); resolve(); };
+      const timer = setTimeout(done,ms);
+      signal.addEventListener("abort",done,{once:true});
+    });
+    this.pollingTask = (async () => {
+      let offset = 0, failures = 0, initialized = false;
+      while (!signal.aborted) {
+        try {
+          if (!initialized) {
+            this.bot.botInfo = await this.bot.telegram.callApi("getMe", {}, {signal});
+            if (signal.aborted) break;
+            await this.bot.telegram.callApi("deleteWebhook",{drop_pending_updates:false},{signal});
+            initialized = true;
+          }
+          const updates = await this.bot.telegram.callApi("getUpdates", {
+            offset, timeout:20, limit:20, allowed_updates:["message","callback_query"]
+          }, {signal:AbortSignal.any([signal,AbortSignal.timeout(30000)])});
+          if (signal.aborted) break;
+          if (failures || !this.pollingOnline) {
+            this.pollingOnline = true;
+            onState(true,"");
+          }
+          failures = 0;
+          for (const update of updates) {
+            if (signal.aborted) break;
+            try { await this.bot.handleUpdate(update); }
+            catch (error) { console.error("[TELEGRAM UPDATE]",error.message); }
+            offset = update.update_id + 1;
+          }
+        } catch (error) {
+          if (signal.aborted) break;
+          const code = error.response?.error_code;
+          this.pollingOnline = false;
+          if (code === 401 || code === 403) {
+            onState(false,"Telegram отклонил токен или доступ. Проверь настройки.");
+            break;
+          }
+          failures++;
+          const conflict = code === 409;
+          const wait = code === 429
+            ? Math.max(5,Number(error.response?.parameters?.retry_after)||5)*1000
+            : conflict ? Math.min(120000,15000*2**Math.min(failures-1,3)) : Math.min(60000,5000*2**Math.min(failures-1,4));
+          const reason = conflict ? "Конфликт Telegram: возможен предыдущий или другой экземпляр бота. Повтор подключения через "+Math.round(wait/1000)+" сек." : "Связь с Telegram прервана. Повтор подключения через "+Math.round(wait/1000)+" сек.";
+          onState(false,reason);
+          console.warn("[TELEGRAM]",code||error.name,reason);
+          await pause(wait);
+        }
+      }
+    })().finally(() => {
+      this.pollingOnline = false;
+      this.pollingTask = null;
+      this.pollingAbort = null;
+    });
+    return this.pollingTask;
   }
   async stop() {
-    this.bot.stop("shutdown");
+    const task = this.pollingTask;
+    this.pollingAbort?.abort();
+    if (task) await task;
   }
   async showManualPreview(ctx) {
     for (const [id, item] of this.manualPreviews) {

@@ -56,7 +56,7 @@ async function stageRevision(root, dir, settings, revision) {
   const pkg = readJson(path.join(stage, 'package.json'));
   if (!pkg || !entries.some(e => e.file === 'src/main.js') || !entries.some(e => e.file === 'src/updater.js')) throw new Error('Неполное обновление NewsDigestBot');
   await run('npm', fs.existsSync(path.join(stage, 'package-lock.json')) ? ['ci', '--omit=dev', '--no-audit', '--no-fund'] : ['install', '--omit=dev', '--no-audit', '--no-fund'], stage, 600000);
-  await run(process.execPath, ['-e', 'const db = new (require("better-sqlite3"))(":memory:"); db.prepare("SELECT 1").get(); db.close();'], stage, 30000);
+  await run(process.execPath, ['-e', 'const db = new (require("better-sqlite3"))(":memory:"); db.prepare("SELECT 1").get(); db.close(); require("./src/bot/telegram_sender"); require("./src/web/server");'], stage, 30000);
   return { stage, entries, mirror };
 }
 async function backupRuntime(root, dir) {

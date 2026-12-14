@@ -79,9 +79,7 @@ async function main() {
     clearSchedule();
     ready = false;
     if (telegram) {
-      try {
-        await telegram.stop();
-      } catch {}
+      await telegram.stop();
       telegram = null;
     }
   }
@@ -225,10 +223,21 @@ async function main() {
       telegram.twoFactor = twoFactor;
       telegram.setConfigSaver(() => saveConfig(configFile, config));
       telegram.setPreviewHandler(previewOne, publishPreview, manualChannels);
-      ready = true;
-      lastError = "";
+      ready = false;
+      lastError = "Подключение к Telegram…";
       const activeBot = telegram;
-      telegram.launch().catch((error) => {
+      if (args.has("--preview") || args.has("--now")) {
+        ready = true;
+        lastError = "";
+        return;
+      }
+      telegram.launch((online,reason) => {
+        if (telegram !== activeBot || shutting) return;
+        ready = online;
+        lastError = reason;
+        clearSchedule();
+        if (online) { console.log("[TELEGRAM] Подключение восстановлено"); scheduleNext(); }
+      }).catch((error) => {
         if (telegram === activeBot) {
           lastError = error.message;
           ready = false;
@@ -236,7 +245,6 @@ async function main() {
           console.error("[TELEGRAM]", error.message);
         }
       });
-      scheduleNext();
     } catch (error) {
       lastError = error.message;
       ready = false;
@@ -284,7 +292,7 @@ async function main() {
       root: ROOT,
       twoFactor,
       notifyLogin: async message => { if(!telegram)return; for(const id of config.telegram.allowed_user_ids.slice(0,20))await telegram.bot.telegram.sendMessage(id,message).catch(()=>{}); },
-      botUsername: async () => { if (!ready || !telegram) throw new Error('Telegram-бот недоступен'); return (telegram.bot.botInfo || await telegram.bot.telegram.getMe()).username; },
+      botUsername: async () => { if (!telegram) throw new Error('Telegram-бот недоступен'); return (telegram.bot.botInfo || await telegram.bot.telegram.getMe()).username; },
       apply: applyConfig,
       requestUpdate: () => updater?.requestNow() || false,
       status,
@@ -309,7 +317,7 @@ async function main() {
     );
   }
   await startBot();
-  if (!ready && !web) {
+  if (!telegram && !web) {
     console.error("Бот не настроен. Запусти установщик или npm run configure.");
     clearInterval(maintenance);
     serverStats.stop();
