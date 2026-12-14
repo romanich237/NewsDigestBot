@@ -45,7 +45,45 @@ function createWebServer(context) {
   let updateCheck = null;
   let lastUpdateCheck = 0;
   let lastAlert=0;
-  function notify(req,event,suspicious=false){if(!config.web.login_notifications||!notifyLogin)return;if(suspicious&&Date.now()-lastAlert<60000)return;if(suspicious)lastAlert=Date.now();Promise.resolve(notifyLogin(event+"\nIP: "+clientIp(req)+"\nВремя: "+new Date().toISOString())).catch(()=>{});}
+  const knownIpFile = path.join(root, "data", "login-ips.json");
+  const knownIps = new Set();
+  try {
+    const saved = JSON.parse(fs.readFileSync(knownIpFile, "utf8"));
+    if (Array.isArray(saved)) for (const ip of saved.slice(-10000)) if (typeof ip === "string") knownIps.add(ip);
+  } catch (error) {
+    if (error.code !== "ENOENT") console.warn("[LOGIN IP]", error.message);
+  }
+  function loginTime() {
+    const timezone = config.schedule?.timezone || "Europe/Moscow";
+    let formatter;
+    try {
+      formatter = new Intl.DateTimeFormat("ru-RU", {timeZone:timezone,day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23",timeZoneName:"shortOffset"});
+    } catch {
+      formatter = new Intl.DateTimeFormat("ru-RU", {timeZone:"UTC",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23",timeZoneName:"shortOffset"});
+    }
+    const parts = Object.fromEntries(formatter.formatToParts(new Date()).map(p=>[p.type,p.value]));
+    return parts.day+"."+parts.month+"."+parts.year+" "+parts.hour+":"+parts.minute+":"+parts.second+" ("+parts.timeZoneName+")";
+  }
+  function notify(req,event,suspicious=false) {
+    if (!config.web.login_notifications || !notifyLogin) return;
+    const ip = clientIp(req);
+    const success = event === "Успешный вход в панель" || event === "Успешный вход с 2FA";
+    if (success) {
+      if (knownIps.has(ip)) return;
+      knownIps.add(ip);
+      if (knownIps.size > 10000) knownIps.delete(knownIps.values().next().value);
+      try {
+        fs.mkdirSync(path.dirname(knownIpFile), {recursive:true,mode:0o700});
+        const temporary = knownIpFile + ".tmp";
+        fs.writeFileSync(temporary, JSON.stringify([...knownIps]), {mode:0o600});
+        fs.renameSync(temporary, knownIpFile);
+      } catch (error) { console.warn("[LOGIN IP]", error.message); }
+      event = "Успешный вход с нового IP" + (event.includes("2FA") ? " (с двухфакторной защитой)" : "");
+    }
+    if (suspicious && Date.now()-lastAlert<60000) return;
+    if (suspicious) lastAlert=Date.now();
+    Promise.resolve(notifyLogin(event+"\nIP: "+ip+"\nВремя: "+loginTime())).catch(()=>{});
+  }
   function rate(key,max,ms){const now=Date.now();for(const [k,v] of limits)if(v.until<=now)limits.delete(k);if(!limits.has(key)&&limits.size>=2000)return false;const v=limits.get(key)||{count:0,until:now+ms};if(v.count>=max)return false;v.count++;limits.set(key,v);return true;}
 
   function revision() {
