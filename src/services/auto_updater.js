@@ -67,7 +67,8 @@ class AutoUpdater {
     const state = readJson(stateFile);
     if (state?.needsRestart) writeJson(stateFile, { ...state, needsRestart: false });
     this.timer = setInterval(() => this.poll(), 500);
-    this.launch();
+    // Let systemd finish its startup checks before allowing updates.
+    this.retry = setTimeout(() => this.launch(), this.settings.intervalSeconds * 1000);
   }
   launch() {
     if (this.stopped) return;

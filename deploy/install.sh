@@ -206,6 +206,23 @@ NGINX
     fi
   fi
 fi
+# Record the exact deployed revision before the first service launch.
+# Never identify a dirty source checkout as an unmodified GitHub revision.
+if git -C "$SRC_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  REVISION="$(git -C "$SRC_DIR" rev-parse HEAD)"
+  if [ -n "$(git -C "$SRC_DIR" status --porcelain --untracked-files=no)" ]; then
+    echo "Исходный репозиторий содержит локальные изменения. Используй чистую рабочую копию." >&2
+    exit 1
+  fi
+  MANIFEST="$(mktemp)"
+  git -C "$SRC_DIR" ls-files -z > "$MANIFEST"
+  "$NODE_BIN" "$APP_DIR/scripts/record_install.js" "$APP_DIR" "$REVISION" "$MANIFEST"
+  rm -f "$MANIFEST"
+else
+  echo "Не удалось определить установленный коммит GitHub. Установка требует git clone." >&2
+  exit 1
+fi
+chown -R "$APP_USER:$APP_USER" "$APP_DIR/.updates"
 echo "[8/8] Настраиваю и запускаю systemd-сервис…"
 cat > "/etc/systemd/system/$SERVICE.service" <<UNIT
 [Unit]
