@@ -274,10 +274,11 @@ class NewsFetcher {
     }
     return out;
   }
-  async fetchTelegram() {
+  async fetchTelegram(selectedChannel) {
     const settings = this.config.news_sources.telegram;
-    if (!settings?.enabled) return [];
-    const channels = [...new Set((settings.channels || []).map(normalizeChannel))];
+    if (!settings?.enabled && !selectedChannel) return [];
+    const configured = [...new Set((settings.channels || []).map(normalizeChannel))];
+    const channels = selectedChannel ? configured.filter(x=>x===normalizeChannel(selectedChannel)) : configured;
     const out = [];
     // Limit parallel requests to avoid excessive traffic.
     for (let i = 0; i < channels.length; i += 3) {

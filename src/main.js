@@ -143,12 +143,12 @@ async function main() {
       .filter(t => t.enabled !== false && t.type === "channel")
       .map(t => String(t.chat_id)))];
   }
-  async function previewOne() {
+  async function previewOne(channel) {
     if (!ready || paused || applying || shutting || restarting || activeRuns)
       throw new Error("Бот занят или не настроен. Попробуй позже.");
     activeRuns++;
     try {
-      const all = await fetcher.fetchAll(true);
+      const all = channel ? (await fetcher.fetchTelegram(channel)).filter(x=>Date.parse(x.publishedAt)>=Date.now()-(config.digest.lookback_hours||48)*3600000&&Date.parse(x.publishedAt)<=Date.now()+300000).sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt)) : await fetcher.fetchAll(true);
       const fresh = db.filterUnpublished(all, config.digest.dedup_similarity || 0.86, jaccard, config.digest.memory_days || 30, true);
       if (!fresh.length) throw new Error("Новых непоказанных новостей пока нет. Попробуй позже.");
       const item = (await fetcher.enrichArticles(fresh.slice(0,1)))[0];

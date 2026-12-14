@@ -143,6 +143,7 @@ class TelegramSender {
   menuKb() {
     return Markup.inlineKeyboard([
       [Markup.button.callback("📰 Дайджест сейчас", "digest_now")],
+      [Markup.button.callback("📰 Дайджест из канала","channel_digest")],
       [Markup.button.callback("📊 Статистика API", "api_stats")],
       [Markup.button.callback("⚙️ Настройки", "settings"),Markup.button.callback("🖥 Сервис","service_panel")],
     ]);
@@ -217,7 +218,42 @@ class TelegramSender {
       [Markup.button.callback("❌ Отмена","service_restart_no")]
     ]));
   }
+  async channelDigestMenu(ctx,page=0) {
+    if(!this.isOperator(ctx))return;
+    const channels=[...new Set((this.config.news_sources.telegram?.channels||[]).map(String))];
+    if(!channels.length)return ctx.reply("Нет подключённых Telegram-источников. Добавь их в веб-панели.");
+    const id=require("crypto").randomBytes(6).toString("hex");
+    this.channelSelection={id,channels,user:String(ctx.from.id),expires:Date.now()+600000};
+    return this.channelDigestPage(ctx,page);
+  }
+  async channelDigestPage(ctx,page) {
+    const selection=this.channelSelection;
+    if(!selection||selection.user!==String(ctx.from.id)||selection.expires<Date.now())return ctx.reply("Выбор устарел. Открой меню заново.");
+    const {id,channels}=selection;
+    page=Math.max(0,Math.min(Math.ceil(channels.length/8)-1,page));
+    const rows=channels.slice(page*8,page*8+8).map((channel,i)=>[Markup.button.callback(channel.slice(0,60),"cd_pick_"+id+"_"+(page*8+i))]);
+    const nav=[];
+    if(page>0)nav.push(Markup.button.callback("⬅️","cd_page_"+id+"_"+(page-1)));
+    if((page+1)*8<channels.length)nav.push(Markup.button.callback("➡️","cd_page_"+id+"_"+(page+1)));
+    if(nav.length)rows.push(nav);
+    rows.push([Markup.button.callback("⬅️ Назад","panel")]);
+    return ctx.reply("📰 Выбери источник. Бот подготовит последнюю ещё не показанную новость из этого канала.",Markup.inlineKeyboard(rows));
+  }
   register() {
+    this.bot.command("channel",ctx=>this.channelDigestMenu(ctx));
+    this.bot.action("channel_digest",async ctx=>{await ctx.answerCbQuery();return this.channelDigestMenu(ctx);});
+    this.bot.action(/^cd_(pick|page)_([a-f0-9]{12})_(\d+)$/,async ctx=>{
+      if(!this.isOperator(ctx))return ctx.answerCbQuery("Нет доступа.");
+      const selection=this.channelSelection;
+      if(!selection||selection.id!==ctx.match[2]||selection.user!==String(ctx.from.id)||selection.expires<Date.now())return ctx.answerCbQuery("Выбор устарел.");
+      const index=Number(ctx.match[3]);
+      await ctx.answerCbQuery();
+      if(ctx.match[1]==="page")return this.channelDigestPage(ctx,index);
+      const channel=selection.channels[index];
+      if(!channel)return;
+      try {await ctx.reply("🔎 Получаю последние новости канала…");await this.showManualPreview(ctx,channel);}
+      catch(error){await ctx.reply("⚠️ "+error.message);}
+    });
     this.bot.start(async (ctx) => {
       const payload=ctx.startPayload || '';
       if(payload.startsWith('auth_')) {
@@ -568,6 +604,7 @@ class TelegramSender {
                 {command:"start",description:"Главное меню"},
                 {command:"panel",description:"Панель управления"},
                 {command:"preview",description:"Предпросмотр новости"},
+                {command:"channel",description:"Дайджест из Telegram-канала"},
                 {command:"digest",description:"Подготовить новость"},
                 {command:"api",description:"Статистика API"},
                 {command:"emoji",description:"Получить HTML эмодзи"},
@@ -624,12 +661,12 @@ class TelegramSender {
     this.pollingAbort?.abort();
     if (task) await task;
   }
-  async showManualPreview(ctx) {
+  async showManualPreview(ctx, channel) {
     for (const [id, item] of this.manualPreviews) {
       if (!item.busy && (item.expires < Date.now() || item.user === String(ctx.from.id))) this.manualPreviews.delete(id);
     }
     if (this.manualPreviews.size >= 100) throw new Error("Слишком много ожидающих публикаций.");
-    const entry = await this.onPreview();
+    const entry = await this.onPreview(channel);
     const html = this.formatSingle(entry, 1);
     await sendFormatted(this.bot.telegram, ctx.chat.id, html, this.config);
     const channels = this.getManualChannels();
