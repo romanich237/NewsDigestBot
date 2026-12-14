@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Interactive installation and reconfiguration of NewsDigestBot on Ubuntu and Debian/systemd.
 set -euo pipefail
-trap 'echo "Установка остановлена на строке $LINENO. Исправь ошибку выше и запусти deploy/install.sh повторно; конфиг и база сохраняются." >&2' ERR
+
 APP_USER="newsbot"
 APP_DIR="/opt/news-digest-bot"
 SERVICE="news-digest-bot"
@@ -13,15 +13,81 @@ fi
 # Use system binaries: root's nvm installation is not available to the newsbot user.
 export PATH="/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin"
 . "$SRC_DIR/deploy/dependencies.sh"
-install_dependencies
-NODE_BIN="/usr/bin/node"
 mkdir -p /run/lock
 exec 9>/run/lock/newsdigest-install.lock
 if ! flock -n 9; then echo "Другой установщик NewsDigestBot уже работает." >&2; exit 1; fi
-if systemctl is-active --quiet "$SERVICE"; then
+BACKUP=""
+WAS_ACTIVE=0
+WAS_ENABLED=0
+ROLLBACK_READY=0
+systemctl is-active --quiet "$SERVICE" && WAS_ACTIVE=1
+systemctl is-enabled --quiet "$SERVICE" && WAS_ENABLED=1
+rollback_install() {
+  local rc=$?
+  trap - EXIT INT TERM
+  if [ "$rc" -eq 0 ]; then return; fi
+  set +e
+  echo "Установка завершилась ошибкой ($rc)." >&2
+  if [ "$ROLLBACK_READY" -eq 1 ]; then
+    systemctl stop "$SERVICE"
+    local failed
+    failed="$(mktemp -d /opt/newsdigest-failed.XXXXXXXX)" || exit "$rc"
+    if [ -e "$APP_DIR" ]; then
+      mv "$APP_DIR" "$failed/app" || exit "$rc"
+    fi
+    if [ -f "$BACKUP/app.tar" ]; then
+      mkdir -p "$APP_DIR"
+      if ! tar -xpf "$BACKUP/app.tar" -C "$APP_DIR"; then
+        echo "Не удалось восстановить приложение. Архив: $BACKUP; неудачная версия: $failed" >&2
+        exit "$rc"
+      fi
+    fi
+    for target in "/etc/systemd/system/$SERVICE.service" "/etc/nginx/sites-available/$SERVICE" "/etc/nginx/sites-enabled/$SERVICE" "/etc/nginx/sites-enabled/default"; do
+      if [ -e "$BACKUP/system$target" ] || [ -L "$BACKUP/system$target" ]; then
+        rm -f "$target"
+        mkdir -p "$(dirname "$target")"
+        cp -a "$BACKUP/system$target" "$target" || exit "$rc"
+      else
+        rm -f "$target"
+      fi
+    done
+    systemctl daemon-reload
+    if [ "$WAS_ENABLED" -eq 1 ]; then systemctl enable "$SERVICE"; else systemctl disable "$SERVICE"; fi
+    if command -v nginx >/dev/null && nginx -t; then systemctl reload nginx; fi
+    if [ "$WAS_ACTIVE" -eq 1 ]; then
+      systemctl start "$SERVICE" || echo "Не удалось запустить прежний сервис" >&2
+    fi
+    echo "Резервная копия: $BACKUP; неудачная версия: $failed" >&2
+  elif [ "$WAS_ACTIVE" -eq 1 ]; then
+    systemctl start "$SERVICE"
+  fi
+  exit "$rc"
+}
+trap rollback_install EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+if [ "$WAS_ACTIVE" -eq 1 ]; then
   echo "Останавливаю предыдущий экземпляр на время обновления файлов…"
   systemctl stop "$SERVICE"
 fi
+umask 077
+install -d -m 700 /var/backups/newsdigestbot
+BACKUP="$(mktemp -d /var/backups/newsdigestbot/install-$(date +%Y%m%d-%H%M%S)-XXXXXXXX)"
+if [ -d "$APP_DIR" ]; then
+  tar -cpf "$BACKUP/app.tar" -C "$APP_DIR" .
+  tar -tf "$BACKUP/app.tar" >/dev/null
+fi
+for target in "/etc/systemd/system/$SERVICE.service" "/etc/nginx/sites-available/$SERVICE" "/etc/nginx/sites-enabled/$SERVICE" "/etc/nginx/sites-enabled/default"; do
+  if [ -e "$target" ] || [ -L "$target" ]; then
+    mkdir -p "$BACKUP/system$(dirname "$target")"
+    cp -a "$target" "$BACKUP/system$target"
+  fi
+done
+ROLLBACK_READY=1
+echo "Резервная копия: $BACKUP"
+install_dependencies
+NODE_BIN="/usr/bin/node"
+umask 022
 if [ -f "$APP_DIR/src/services/auto_updater.js" ]; then
   "$NODE_BIN" -e "require(process.argv[1]).recoverUpdate(process.argv[2])" "$APP_DIR/src/services/auto_updater.js" "$APP_DIR"
 fi
@@ -151,6 +217,12 @@ UNIT
 systemctl daemon-reload
 systemctl enable "$SERVICE"
 systemctl restart "$SERVICE"
+for attempt in $(seq 1 10); do
+  sleep 2
+  systemctl is-active --quiet "$SERVICE" || { echo "Сервис не запустился" >&2; exit 1; }
+  [ "$(systemctl show -p NRestarts --value "$SERVICE")" = 0 ] || { echo "Сервис перезапускается" >&2; exit 1; }
+done
+ROLLBACK_READY=0
 echo "Готово. Сервис запущен: $SERVICE"
 echo "Конфигурация: $APP_DIR/.env"
 echo "После открытия панели войди по заданному паролю, заполни настройки и нажми Сохранить и включить бота."

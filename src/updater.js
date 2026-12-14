@@ -58,6 +58,35 @@ async function stageRevision(root, dir, settings, revision) {
   await run('npm', fs.existsSync(path.join(stage, 'package-lock.json')) ? ['ci', '--omit=dev', '--no-audit', '--no-fund'] : ['install', '--omit=dev', '--no-audit', '--no-fund'], stage, 600000);
   return { stage, entries, mirror };
 }
+async function backupRuntime(root, dir) {
+  const parent=path.join(dir,'runtime-backups');
+  fs.mkdirSync(parent,{recursive:true,mode:0o700});
+  const destination=fs.mkdtempSync(path.join(parent,'before-'));
+  fs.chmodSync(destination,0o700);
+  try {
+    const Database=require('better-sqlite3');
+    async function walk(relative='') {
+      for(const entry of fs.readdirSync(path.join(root,relative),{withFileTypes:true})){
+        const name=path.join(relative,entry.name);
+        if(entry.isSymbolicLink()||['.git','.updates','node_modules','logs','.npm'].includes(entry.name))continue;
+        if(entry.isDirectory()){await walk(name);continue;}
+        if(!entry.isFile()||!(entry.name==='.env'||entry.name==='config.json'||/\.db$|\.sqlite3?$/.test(entry.name)))continue;
+        const target=path.join(destination,name);
+        fs.mkdirSync(path.dirname(target),{recursive:true,mode:0o700});
+        if(/\.db$|\.sqlite3?$/.test(entry.name)){
+          const db=new Database(path.join(root,name),{readonly:true,fileMustExist:true});
+          try{await db.backup(target);}finally{db.close();}
+        }else fs.copyFileSync(path.join(root,name),target);
+        fs.chmodSync(target,0o600);
+      }
+    }
+    await walk();
+    writeJson(path.join(destination,'complete.json'),{createdAt:new Date().toISOString()});
+    const old=fs.readdirSync(parent).filter(n=>n.startsWith('before-')&&n!==path.basename(destination)).map(n=>path.join(parent,n)).filter(n=>fs.existsSync(path.join(n,'complete.json'))).sort((a,b)=>fs.statSync(b).mtimeMs-fs.statSync(a).mtimeMs);
+    for(const item of old.slice(2))fs.rmSync(item,{recursive:true,force:true});
+    return destination;
+  }catch(error){fs.rmSync(destination,{recursive:true,force:true});throw error;}
+}
 async function installFiles(root, dir, prepared, revision, previousFiles, oldHead) {
   const { stage, entries, mirror } = prepared;
   const files = entries.map(e => e.file);
@@ -142,6 +171,7 @@ async function check(root, settings, checkOnly = false) {
   const id = `${Date.now()}-${remote}`;
   try {
     await waitForDrain(dir, id);
+    await backupRuntime(root, dir);
     await installFiles(root, dir, prepared, remote, previousFiles, oldHead);
     writeJson(path.join(dir, 'status.json'), { ...status, installed: remote, updateAvailable: false, installedAt: new Date().toISOString() });
     writeJson(path.join(dir, 'control.json'), { phase: 'restart', id, revision: remote });
