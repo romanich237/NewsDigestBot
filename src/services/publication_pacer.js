@@ -5,6 +5,13 @@ function intervalMs(schedule, random = Math.random) {
   return Math.round((min + random() * (max - min)) * 60000);
 }
 
+function quietNow(schedule, now) {
+  if (!schedule.quiet_enabled) return false;
+  const parts = new Intl.DateTimeFormat("en-GB",{timeZone:schedule.timezone,hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date(now));
+  const local = parts.find(p=>p.type==="hour").value+":"+parts.find(p=>p.type==="minute").value;
+  const start=schedule.quiet_start, end=schedule.quiet_end;
+  return start<end ? local>=start&&local<end : local>=start||local<end;
+}
 class PublicationPacer {
   constructor(db, schedule, options = {}) {
     this.db = db;
@@ -15,17 +22,15 @@ class PublicationPacer {
     this.stopped = options.stopped || (() => false);
   }
   async before(chatId) {
-    if (!this.schedule.post_interval_min_minutes) return;
     const state = this.db.getPublicationState(chatId);
-    if (!state) return;
     const min = Number(this.schedule.post_interval_min_minutes);
     const max = Number(this.schedule.post_interval_max_minutes);
-    const next = state.min === min && state.max === max
+    const next = !state || !min ? 0 : state.min === min && state.max === max
       ? state.next_at
       : state.sent_at + intervalMs(this.schedule, this.random);
-    while (this.now() < next) {
+    while (this.now() < next || quietNow(this.schedule,this.now())) {
       if (this.stopped()) throw new Error("Публикации приостановлены");
-      await this.sleep(Math.min(1000, Math.max(0, next - this.now())));
+      await this.sleep(1000);
     }
     if (this.stopped()) throw new Error("Публикации приостановлены");
   }
@@ -36,4 +41,4 @@ class PublicationPacer {
       Number(this.schedule.post_interval_max_minutes || 0));
   }
 }
-module.exports = { intervalMs, PublicationPacer };
+module.exports = { intervalMs, quietNow, PublicationPacer };

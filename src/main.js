@@ -114,7 +114,7 @@ async function main() {
             jaccard,
           ),
       );
-      const items = await generator.generate(fresh);
+      const items = await generator.generate(await fetcher.enrichArticles(fresh));
       if (!items.length) throw new Error("Новых подходящих новостей нет.");
       let sent = 0;
       await telegram.sendDigest(items, chatId, published => {

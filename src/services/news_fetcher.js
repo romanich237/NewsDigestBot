@@ -1,4 +1,5 @@
 const axios = require("axios");
+const { fetchArticle } = require("./article_parser");
 const Parser = require("rss-parser");
 const path = require("path");
 const ProxyPool = require("./proxy_pool");
@@ -291,6 +292,21 @@ class NewsFetcher {
       }
     }
     return out;
+  }
+  async enrichArticles(items) {
+    const cfg = this.config.news_sources.fulltext;
+    if (!cfg?.enabled) return items;
+    const candidates = items.slice(0, Math.min(cfg.max_articles, this.config.digest.max_candidates_for_llm || 20));
+    for (let i=0;i<candidates.length;i+=3) {
+      await Promise.all(candidates.slice(i,i+3).map(async item => {
+        if (["telegram","mastodon","reddit"].includes(item.sourceType)) return;
+        try {
+          const article = await fetchArticle(item.url,cfg);
+          if (article.length > (item.description || "").length) item.description = article;
+        } catch { /* Keep the original excerpt. */ }
+      }));
+    }
+    return items;
   }
   async fetchAll() {
     const [rss, api, custom, telegram, reddit, mastodon, googleNews] = await Promise.all([

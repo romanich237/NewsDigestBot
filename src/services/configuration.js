@@ -177,6 +177,16 @@ function validate(config, ready = false) {
     "Показывать источник: выбери да или нет",
   );
   const schedule = config.schedule;
+  fail(typeof schedule.quiet_enabled === "boolean", "Тихие часы: выбери да или нет");
+  for (const key of ["quiet_start","quiet_end"]) fail(/^([01]\d|2[0-3]):[0-5]\d$/.test(schedule[key]), "Тихие часы: формат ЧЧ:ММ");
+  if (schedule.quiet_enabled) fail(schedule.quiet_start !== schedule.quiet_end, "Начало и конец тихих часов должны отличаться");
+  fail(typeof config.digest.translate_to_russian === "boolean", "Перевод: выбери да или нет");
+  const fulltext = config.news_sources.fulltext;
+  fail(typeof fulltext.enabled === "boolean", "Полный текст: выбери да или нет");
+  number(fulltext.max_articles,1,100,"Количество полных статей");
+  number(fulltext.max_chars,1000,20000,"Длина статьи");
+  number(fulltext.timeout_ms,1000,30000,"Таймаут статьи");
+  for (const key of ["daily_ai_usd","monthly_ai_usd"]) number(config.monitoring[key],0,1000000,"Лимит расходов ИИ, USD");
   for (const key of ["post_interval_min_minutes", "post_interval_max_minutes"]) {
     number(schedule[key], 0, 1440, "Пауза между постами (минуты)");
     fail(Number.isInteger(schedule[key]), "Пауза между постами: целое число минут");

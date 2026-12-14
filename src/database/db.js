@@ -99,9 +99,13 @@ class AppDatabase {
       FROM api_usage GROUP BY service ORDER BY service`).all();
   }
 
+  aiSpend(since) {
+    return this.db.prepare("SELECT COALESCE(SUM(estimated_usd),0) AS total FROM api_usage WHERE service IN ('custom','backup_ai') AND operation = 'generate' AND created_at >= ?").get(since).total;
+  }
+
   recentUsage(days = 30) {
     return this.db.prepare(`SELECT service,
-      SUM(requests) requests, SUM(total_tokens) total_tokens, SUM(estimated_usd) estimated_usd, SUM(estimated_rub) estimated_rub
+      SUM(requests) requests, SUM(prompt_tokens) prompt_tokens, SUM(completion_tokens) completion_tokens, SUM(total_tokens) total_tokens, SUM(estimated_usd) estimated_usd, SUM(estimated_rub) estimated_rub
       FROM api_usage WHERE datetime(created_at) >= datetime('now', ?)
       GROUP BY service ORDER BY service`).all(`-${days} days`);
   }

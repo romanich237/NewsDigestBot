@@ -75,4 +75,4 @@ async function fetchFeed(url, service, limit) {
   return parseFeed(await parser.parseString(response.data), service, limit);
 }
 
-module.exports = { subreddit, mastodonFeed, googleFeed, parseFeed, fetchFeed };
+module.exports = { subreddit, mastodonFeed, googleFeed, parseFeed, fetchFeed, publicAgent };
