@@ -125,11 +125,25 @@ class TelegramSender {
     await this.publish(chatId, html, items, onPublished, this.config.images?.enabled ? items[0] : null);
     return html;
   }
+  isOperator(ctx) {
+    return ctx.chat?.type==="private" && this.allowed.has(String(ctx.from?.id));
+  }
+  async servicePanel(ctx) {
+    if(!this.isOperator(ctx))return ctx.reply("Нет доступа.");
+    const state=this.service.status();
+    const text="<b>⚙️ Управление сервисом</b>\n\nВерсия: <b>"+escapeHtml(state.version)+"</b>\nСостояние: "+(state.busy?"готовится выпуск":state.ready?"работает":"не подключён");
+    return ctx.reply(text,{parse_mode:"HTML",...Markup.inlineKeyboard([
+      [Markup.button.callback("🔄 Проверить обновления","service_check")],
+      [Markup.button.callback("⬇️ Установить обновление","service_install")],
+      [Markup.button.callback("🔄 Перезапустить","service_restart")],
+      [Markup.button.callback("⬅️ Назад","panel")]
+    ])});
+  }
   menuKb() {
     return Markup.inlineKeyboard([
       [Markup.button.callback("📰 Дайджест сейчас", "digest_now")],
       [Markup.button.callback("📊 Статистика API", "api_stats")],
-      [Markup.button.callback("⚙️ Настройки", "settings")],
+      [Markup.button.callback("⚙️ Настройки", "settings"),Markup.button.callback("🖥 Сервис","service_panel")],
     ]);
   }
   async replyApiReport(ctx) {
@@ -176,6 +190,15 @@ class TelegramSender {
   sendUi(chatId,text,options) {
     return sendWithEmoji((message,extra)=>this.bot.telegram.sendMessage(chatId,message,extra),text,options);
   }
+  async askRestart(ctx) {
+    if(!this.isOperator(ctx))return ctx.reply("Нет доступа.");
+    const id=require("crypto").randomBytes(8).toString("hex");
+    this.restartConfirmation={id,user:String(ctx.from.id),expires:Date.now()+60000};
+    return ctx.reply("Перезапустить сервис? Ожидающие подтверждения публикаций будут сброшены.",Markup.inlineKeyboard([
+      [Markup.button.callback("✅ Перезапустить","service_restart_yes_"+id)],
+      [Markup.button.callback("❌ Отмена","service_restart_no")]
+    ]));
+  }
   register() {
     this.bot.start(async (ctx) => {
       const payload=ctx.startPayload || '';
@@ -209,6 +232,40 @@ class TelegramSender {
       await ctx.reply("Отправь премиум-эмодзи или текст с ними. Я верну HTML для подписи под постами.");
     });
     this.bot.command("panel", async (ctx) => this.sendPanel(ctx.chat.id));
+    this.bot.command("update",ctx=>this.servicePanel(ctx));
+    this.bot.command("restart",ctx=>this.askRestart(ctx));
+    this.bot.action("service_panel",async ctx=>{await ctx.answerCbQuery();return this.servicePanel(ctx);});
+    this.bot.action("service_check",async ctx=>{
+      if(!this.isOperator(ctx))return ctx.answerCbQuery("Нет доступа.");
+      await ctx.answerCbQuery("Проверяю GitHub…");
+      try {
+        const result=await this.service.check();
+        await ctx.reply(result.updateAvailable?"🔄 Доступно обновление: "+result.available.slice(0,8):"✅ Установлена актуальная версия.");
+      } catch(error) {await ctx.reply("⚠️ Не удалось проверить обновления: "+error.message);}
+    });
+    this.bot.action("service_install",async ctx=>{
+      if(!this.isOperator(ctx))return ctx.answerCbQuery("Нет доступа.");
+      await ctx.answerCbQuery();
+      await ctx.reply(this.service.install()?"🔄 Запрошена проверка и установка обновления. При наличии новой версии сервис перезапустится автоматически.":"⚠️ Автоматическая установка отключена или сервис занят.");
+    });
+    this.bot.action("service_restart",async ctx=>{await ctx.answerCbQuery();return this.askRestart(ctx);});
+    this.bot.action(/^service_restart_yes_([a-f0-9]{16})$/,async ctx=>{
+      if(!this.isOperator(ctx))return ctx.answerCbQuery("Нет доступа.");
+      const pending=this.restartConfirmation;
+      if(!pending||pending.id!==ctx.match[1]||pending.user!==String(ctx.from.id)||pending.expires<Date.now())return ctx.answerCbQuery("Подтверждение истекло.");
+      this.restartConfirmation=null;
+      await ctx.answerCbQuery();
+      try {
+        const restart=this.service.reserveRestart();
+        try {await ctx.editMessageText("🔄 Сервис перезапускается…");} finally {restart();}
+      } catch(error) {await ctx.reply("⚠️ "+error.message);}
+    });
+    this.bot.action("service_restart_no",async ctx=>{
+      if(!this.isOperator(ctx))return ctx.answerCbQuery("Нет доступа.");
+      if(this.restartConfirmation?.user===String(ctx.from.id))this.restartConfirmation=null;
+      await ctx.answerCbQuery("Отменено");
+      await ctx.editMessageText("Перезапуск отменён.");
+    });
     const run = async (ctx) => {
       try {
         if (ctx.chat.type !== "private") return ctx.reply("Открой личный чат с ботом.");
@@ -442,6 +499,18 @@ class TelegramSender {
             this.bot.botInfo = await this.bot.telegram.callApi("getMe", {}, {signal});
             if (signal.aborted) break;
             await this.bot.telegram.callApi("deleteWebhook",{drop_pending_updates:false},{signal});
+            try {
+              await this.bot.telegram.callApi("setMyCommands",{commands:[
+                {command:"start",description:"Главное меню"},
+                {command:"panel",description:"Панель управления"},
+                {command:"preview",description:"Предпросмотр новости"},
+                {command:"digest",description:"Подготовить новость"},
+                {command:"api",description:"Статистика API"},
+                {command:"emoji",description:"Получить HTML эмодзи"},
+                {command:"update",description:"Управление обновлениями"},
+                {command:"restart",description:"Перезапустить сервис"}
+              ]},{signal:AbortSignal.any([signal,AbortSignal.timeout(15000)])});
+            } catch(error) {console.warn("[TELEGRAM COMMANDS]",error.response?.error_code||error.name);}
             initialized = true;
           }
           const updates = await this.bot.telegram.callApi("getUpdates", {

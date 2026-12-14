@@ -66,7 +66,9 @@ async function main() {
     applying = false,
     lastError = "",
     ready = false,
-    shutting = false;
+    shutting = false,
+    restarting = false,
+    checkingUpdate = false;
   function clearSchedule() {
     clearTimeout(timer);
     if (cronTask) {
@@ -106,7 +108,7 @@ async function main() {
   async function runAndSend(chatId) {
     if (!ready)
       throw new Error("Сначала заверши настройку и включи бота в панели.");
-    if (paused || applying)
+    if (paused || applying || restarting)
       throw new Error(
         "Идёт обновление или применение настроек. Попробуй позже.",
       );
@@ -142,7 +144,7 @@ async function main() {
       .map(t => String(t.chat_id)))];
   }
   async function previewOne() {
-    if (!ready || paused || applying || shutting || activeRuns)
+    if (!ready || paused || applying || shutting || restarting || activeRuns)
       throw new Error("Бот занят или не настроен. Попробуй позже.");
     activeRuns++;
     try {
@@ -159,7 +161,7 @@ async function main() {
     } finally { activeRuns--; }
   }
   async function publishPreview(entry) {
-    if (!ready || paused || applying || shutting || activeRuns)
+    if (!ready || paused || applying || shutting || restarting || activeRuns)
       throw new Error("Бот занят или не настроен. Попробуй позже.");
     const channels = manualChannels();
     if (!channels.length) throw new Error("Нет включённых Telegram-каналов.");
@@ -223,6 +225,34 @@ async function main() {
         new LlmClient(resolveLlm(config), tracker),
       );
       telegram = new TelegramSender(config, report, new PublicationPacer(db, config.schedule, { stopped: () => paused || shutting }));
+      telegram.service={
+        status,
+        check:async()=>{
+          if(checkingUpdate||restarting)throw new Error("Проверка уже выполняется или сервис перезапускается.");
+          checkingUpdate=true;
+          try {
+            const {updateSettings,readJson}=require("./services/auto_updater");
+            const settings=updateSettings(config);
+            const execFile=require("util").promisify(require("child_process").execFile);
+            const {stdout}=await execFile("git",["ls-remote","https://github.com/"+settings.repository+".git","refs/heads/"+settings.branch],{cwd:ROOT,timeout:30000,env:{...process.env,GIT_TERMINAL_PROMPT:"0"}});
+            const available=stdout.trim().split(/\s+/)[0];
+            if(!/^[a-f0-9]{40}$/.test(available))throw new Error("Ветка GitHub не найдена.");
+            const installed=fs.existsSync(path.join(ROOT,".git"))?(await execFile("git",["rev-parse","HEAD"],{cwd:ROOT,timeout:10000})).stdout.trim():readJson(path.join(ROOT,".updates/installed.json"))?.revision;
+            if(!installed)throw new Error("Установленный коммит не определён.");
+            return {available,updateAvailable:available!==installed};
+          } catch(error) {throw new Error(error.code?"GitHub недоступен. Попробуй позже.":error.message);}
+          finally {checkingUpdate=false;}
+        },
+        install:()=>!restarting&&!applying&&!shutting&&!!updater?.requestNow(),
+        reserveRestart:()=>{
+          if(!process.env.INVOCATION_ID&&process.env.pm_id===undefined)throw new Error("Перезапуск доступен только под systemd или PM2.");
+          if(activeRuns||paused||applying||shutting||restarting||fs.existsSync(path.join(ROOT,".updates/control.json"))||fs.existsSync(path.join(ROOT,".updates/transaction.json")))throw new Error("Дождись завершения публикации или обновления.");
+          restarting=true;
+          clearSchedule();
+          updater?.stop();
+          return ()=>setTimeout(()=>process.kill(process.pid,"SIGTERM"),250);
+        }
+      };
       telegram.twoFactor = twoFactor;
       telegram.setConfigSaver(() => saveConfig(configFile, config));
       telegram.setPreviewHandler(previewOne, publishPreview, manualChannels, entry => db.rememberPreview(entry.item,true));
@@ -256,6 +286,7 @@ async function main() {
   async function applyConfig(next) {
     if (
       activeRuns ||
+      restarting ||
       paused ||
       applying ||
       fs.existsSync(path.join(ROOT, ".updates/control.json"))
