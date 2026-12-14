@@ -447,6 +447,14 @@ function prepareConfig(example, current = {}) {
   config.telegram.allowed_user_ids = (
     config.telegram.allowed_user_ids || []
   ).filter((id) => !missing(id));
+  // Migrate only retired built-in RSS URLs; keep user-added feeds intact.
+  if (Array.isArray(config.news_sources?.rss_feeds)) {
+    const replacements = {
+      "https://www.rbc.ru/rss/news.rss": "https://rssexport.rbc.ru/rbcnews/news/30/full.rss",
+      "https://www.kommersant.ru/rss/news.xml": "https://www.kommersant.ru/rss/main.xml"
+    };
+    config.news_sources.rss_feeds = [...new Set(config.news_sources.rss_feeds.map(url => Object.hasOwn(replacements,url) ? replacements[url] : url))];
+  }
   if (missing(config.telegram.footer_text)) config.telegram.footer_text = "";
   for (const key of ["newsapi", "gnews", "mediastack"])
     if (missing(config.news_sources[key]?.api_key))

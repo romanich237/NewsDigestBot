@@ -9,11 +9,11 @@ module.exports = () => ({
   },
   "news_sources": {
     "rss_feeds": [
-      "https://www.rbc.ru/rss/news.rss",
+      "https://rssexport.rbc.ru/rbcnews/news/30/full.rss",
       "https://habr.com/ru/rss/all/all/?fl=ru",
       "https://tass.ru/rss/v2.xml",
       "https://ria.ru/export/rss2/index.xml",
-      "https://www.kommersant.ru/rss/news.xml"
+      "https://www.kommersant.ru/rss/main.xml"
     ],
     "newsapi": {
       "enabled": false,

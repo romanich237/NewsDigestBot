@@ -89,7 +89,7 @@ TELEGRAM__DISABLE_WEB_PAGE_PREVIEW='false'
 TELEGRAM__FOOTER_TEXT='""'
 
 # news_sources
-NEWS_SOURCES__RSS_FEEDS='["https://www.rbc.ru/rss/news.rss","https://habr.com/ru/rss/all/all/?fl=ru","https://tass.ru/rss/v2.xml","https://ria.ru/export/rss2/index.xml","https://www.kommersant.ru/rss/news.xml"]'
+NEWS_SOURCES__RSS_FEEDS='["https://rssexport.rbc.ru/rbcnews/news/30/full.rss","https://habr.com/ru/rss/all/all/?fl=ru","https://tass.ru/rss/v2.xml","https://ria.ru/export/rss2/index.xml","https://www.kommersant.ru/rss/main.xml"]'
 NEWS_SOURCES__NEWSAPI__ENABLED='false'
 NEWS_SOURCES__NEWSAPI__API_KEY='"YOUR_NEWSAPI_KEY"'
 NEWS_SOURCES__NEWSAPI__CATEGORIES='["technology","science"]'
