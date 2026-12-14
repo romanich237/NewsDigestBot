@@ -423,20 +423,20 @@ const segmenter=new Intl.Segmenter(undefined,{granularity:"grapheme"});
 function escapeHtml(text) {
   return String(text).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 }
-function replaceText(text) {
+function replaceText(text, lookup) {
   // Do not replace emoji in a URL.
   return text.split(/(https?:\/\/[^\s<>]+)/giu).map((part,i)=>{
     if(i%2)return part;
     return [...segmenter.segment(part)].map(({segment})=>{
-      const item=findEmoji(segment);
+      const item=lookup(segment);
       return item?'<tg-emoji emoji-id="'+item.id+'">'+escapeHtml(item.emoji)+'</tg-emoji>':segment;
     }).join("");
   }).join("");
 }
-function premiumHtml(html) {
+function premiumHtml(html, lookup = findEmoji) {
   const protectedTags=[];
   return String(html).split(/(<(?:[^>"']|"[^"]*"|'[^']*')*>)/g).map((part,i)=>{
-    if(i%2===0)return protectedTags.length?part:replaceText(part);
+    if(i%2===0)return protectedTags.length?part:replaceText(part, lookup);
     const m=part.match(/^<\s*(\/?)\s*(pre|code|tg-emoji)\b/i);
     if(m) {
       const tag=m[2].toLowerCase();
@@ -448,22 +448,22 @@ function premiumHtml(html) {
     return part;
   }).join("");
 }
-function iconButton(button) {
+function iconButton(button, lookup = findEmoji) {
   if(!button?.text||button.icon_custom_emoji_id)return button;
   const first=segmenter.segment(button.text)[Symbol.iterator]().next().value?.segment;
-  const item=first&&findEmoji(first);
+  const item=first&&lookup(first);
   if(!item)return button;
   const text=button.text.slice(first.length).trimStart();
   if(!text)return button;
   return {...button,text,icon_custom_emoji_id:item.id};
 }
-async function sendWithEmoji(send,text,options={}) {
+async function sendWithEmoji(send,text,options={},lookup=findEmoji) {
   if(typeof text!=="string"||options?.entities||
      (options?.parse_mode&&options.parse_mode!=="HTML"))return send(text,options);
   const html=options.parse_mode==="HTML"?text:escapeHtml(text);
-  const premium=premiumHtml(html);
+  const premium=premiumHtml(html,lookup);
   const originalRows=options.reply_markup?.inline_keyboard;
-  const rows=originalRows?.map(row=>row.map(iconButton));
+  const rows=originalRows?.map(row=>row.map(button=>iconButton(button,lookup)));
   const changedButtons=rows?.some((row,i)=>row.some((button,j)=>button!==originalRows[i][j]));
   if(premium===html&&!changedButtons)return send(text,options);
   const next={...options};
@@ -476,10 +476,10 @@ async function sendWithEmoji(send,text,options={}) {
     return send(text,options);
   }
 }
-function wrapContext(ctx) {
+function wrapContext(ctx,lookup=findEmoji) {
   for(const name of ["reply","editMessageText"]) {
     const original=ctx[name].bind(ctx);
-    ctx[name]=(text,options)=>sendWithEmoji(original,text,options);
+    ctx[name]=(text,options)=>sendWithEmoji(original,text,options,lookup);
   }
 }
 module.exports={pack,findEmoji,premiumHtml,iconButton,sendWithEmoji,wrapContext};

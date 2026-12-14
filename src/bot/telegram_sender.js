@@ -9,7 +9,7 @@ const {
   sanitizeTelegramHtml,
 } = require("../services/post_format");
 const { removeAttribution, cleanBody, linkedTitle, linkBody, isTelegramSource, stripTelegramSourceText } = require("../services/source_link");
-const { sendWithEmoji, wrapContext } = require("./emoji");
+const { sendWithEmoji, wrapContext } = require("./premium_icons");
 const { emojiHtml } = require("../services/telegram_entities");
 const { Telegraf, Markup } = require("telegraf");
 const { escapeHtml, validHttpUrl } = require("../utils");
@@ -165,7 +165,7 @@ class TelegramSender {
       [Markup.button.callback("⏳ Пауза между постами", "ask_post_interval")],
       [Markup.button.callback("📝 Изменить подпись", "ask_footer")],
       [Markup.button.callback("✨ Получить HTML эмодзи", "emoji_html")],
-      [Markup.button.callback("🏠 Назад", "panel")],
+      [Markup.button.callback("⬅️ Назад", "panel")],
     ]);
   }
   async sendPanel(chatId) {

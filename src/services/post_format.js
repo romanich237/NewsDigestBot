@@ -1,3 +1,4 @@
+const { premiumHtml } = require("../bot/emoji");
 const cheerio = require("cheerio");
 
 function outputFormat(config) {
@@ -86,8 +87,11 @@ function limitPost(html, maximum) {
 function telegramLimit(config) {
   return Math.max(100, Math.min(4096, Number(config.telegram?.max_post_chars || config.digest?.max_post_chars || 4096)));
 }
-async function sendFormatted(telegram, chatId, html, config) {
+async function sendFormatted(telegram, chatId, html, config, convertEmoji=true) {
   if (visibleLength(html) > telegramLimit(config)) throw new Error("Новость превышает лимит Telegram. Публикация отменена без обрезки текста.");
+  const originalHtml=html;
+  const converted=convertEmoji?premiumHtml(html):html;
+  if(visibleLength(converted)<=telegramLimit(config))html=converted;
   // Rich HTML collapses literal whitespace; explicit breaks preserve intentional blank lines.
   if (outputFormat(config) === "rich_html") {
     const $ = cheerio.load(html, {}, false);
@@ -105,8 +109,9 @@ async function sendFormatted(telegram, chatId, html, config) {
   } else {
     html = html.replace(/<br\s*\/?\s*>/gi,"\n");
   }
+  try {
   if (outputFormat(config) === "rich_html")
-    return telegram.callApi("sendRichMessage", {
+    return await telegram.callApi("sendRichMessage", {
       chat_id: chatId,
       rich_message: { html },
     });
@@ -114,10 +119,14 @@ async function sendFormatted(telegram, chatId, html, config) {
     throw new Error(
       "Пост длиннее 4096 символов: уменьши число новостей или длину текста",
     );
-  return telegram.sendMessage(chatId, html, {
+  return await telegram.sendMessage(chatId, html, {
     parse_mode: "HTML",
     disable_web_page_preview: !!config.telegram?.disable_web_page_preview,
   });
+  } catch(error) {
+    if(convertEmoji && converted!==originalHtml && error.response?.error_code===400) return sendFormatted(telegram,chatId,originalHtml,config,false);
+    throw error;
+  }
 }
 function bodyFor(entry, config) {
   return entry.body_format === outputFormat(config) &&
