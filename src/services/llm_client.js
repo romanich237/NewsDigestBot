@@ -1,4 +1,5 @@
 const axios = require("axios");
+const { createHash } = require("crypto");
 const { completionUrl } = require("./llm_config");
 
 class LlmClient {
@@ -6,16 +7,41 @@ class LlmClient {
     this.cfg = config;
     this.tracker = tracker;
     this.request = request;
+    this.cache = new Map();
+    this.failures = 0;
+    this.retryAt = 0;
+    this.tail = Promise.resolve();
   }
-  async chat(messages) {
-    try {
-      return await this.chatWith(this.cfg, messages);
-    } catch (error) {
-      if (!this.cfg.backup?.enabled) throw error;
-      console.warn("[LLM] Основная модель недоступна, переключение на резервную: " + error.message);
-      try { return await this.chatWith(this.cfg.backup, messages); }
-      catch (backupError) { throw new Error("Основная и резервная модели недоступны: " + backupError.message); }
+  chat(messages) {
+    const task = this.tail.then(() => this.cachedChat(messages));
+    this.tail = task.catch(() => {});
+    return task;
+  }
+  async cachedChat(messages) {
+    const key = createHash("sha256").update(JSON.stringify(messages)).digest("hex");
+    const hit = this.cache.get(key);
+    if (hit && hit.expires > Date.now()) return hit.value;
+    let value;
+    if (this.cfg.backup?.enabled && Date.now() < this.retryAt) {
+      value = await this.chatWith(this.cfg.backup, messages);
+    } else {
+      try {
+        value = await this.chatWith(this.cfg, messages);
+        this.failures = 0;
+        this.retryAt = 0;
+      } catch (error) {
+        if (!this.cfg.backup?.enabled) throw error;
+        if (++this.failures >= 3) this.retryAt = Date.now() + 300000;
+        console.warn("[LLM] Переключение на резервную модель");
+        value = await this.chatWith(this.cfg.backup, messages);
+      }
     }
+    if (Buffer.byteLength(value) <= 32768) {
+      this.cache.delete(key);
+      this.cache.set(key, {value, expires: Date.now()+3600000});
+      while (this.cache.size > 128) this.cache.delete(this.cache.keys().next().value);
+    }
+    return value;
   }
   async chatWith(cfg, messages) {
     if (!cfg.enabled) throw new Error("ИИ отключён");

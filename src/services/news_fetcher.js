@@ -1,4 +1,5 @@
 const axios = require("axios");
+const { limited } = require("./resource_limits");
 const { fetchArticle } = require("./article_parser");
 const { editorial }=require("./editorial");
 const Parser = require("rss-parser");
@@ -89,7 +90,7 @@ class NewsFetcher {
   async fetchRss() {
     const feeds = this.config.news_sources.rss_feeds || [];
     const out = [];
-    for (const url of feeds) {
+    await Promise.all(feeds.map(url => limited(async () => {
       try {
         const feed = await this.withRetry(() => this.fetchRssUrl(url));
         for (const item of feed.items || []) {
@@ -101,7 +102,7 @@ class NewsFetcher {
       } catch (e) {
         console.error(`[RSS] ${url}: ${e.message}`);
       }
-    }
+    })));
     return out;
   }
   providerList() {
@@ -133,7 +134,7 @@ class NewsFetcher {
     for (const cfg of this.providerList()) {
       if (!cfg.api_key || String(cfg.api_key).startsWith("YOUR_")) continue;
       try {
-        out.push(...(await this.fetchProvider(cfg)));
+        out.push(...(await limited(() => this.fetchProvider(cfg))));
       } catch (e) {
         console.error(`[NEWS API:${cfg.provider}] ${e.message}`);
       }
@@ -262,7 +263,7 @@ class NewsFetcher {
     for (let i = 0; i < channels.length; i += 3) {
       const results = await Promise.all(channels.slice(i, i + 3).map(async channel => {
         try {
-          const posts = await fetchChannel(channel, settings.max_posts, settings.timeout_ms);
+          const posts = await limited(() => fetchChannel(channel, settings.max_posts, settings.timeout_ms));
           this.tracker?.trackHttp("telegram", "news.fetch");
           if (!posts.length) console.warn("[TG SOURCE] @" + channel + ": нет доступных текстовых публикаций");
           return posts.filter(post => this.isAllowed(post));
@@ -284,7 +285,7 @@ class NewsFetcher {
         ? settings.feeds.map(mastodonFeed)
         : settings.queries.map(query => googleFeed(query, settings.language, settings.country));
     const out = [];
-    for (const url of new Set(urls)) {
+    await Promise.all([...new Set(urls)].map(url => limited(async () => {
       try {
         const items = await fetchFeed(url, service, settings.limit);
         this.tracker?.trackHttp(service, "news.fetch");
@@ -292,7 +293,7 @@ class NewsFetcher {
       } catch (error) {
         console.error("[" + service + "] " + (error.response?.status ? "HTTP " + error.response.status : "не удалось получить RSS"));
       }
-    }
+    })));
     return out;
   }
   async enrichArticles(items) {
@@ -305,7 +306,7 @@ class NewsFetcher {
         if (["telegram","mastodon","reddit"].includes(item.sourceType)) return;
         try {
           const cached=this.db?.getArticle(item.url);
-          const article=cached===undefined ? await fetchArticle(item.url,settings,meta=>{item.originalImage=meta.image;}) : cached;
+          const article=cached===undefined ? await limited(() => fetchArticle(item.url,settings,meta=>{item.originalImage=meta.image;})) : cached;
           if (cfg?.enabled && article.length > (item.description || "").length) item.description = article.slice(0,settings.max_chars);
           if(cached===undefined) return {url:item.url,text:article,ttl:article?604800000:3600000};
         } catch { return {url:item.url,text:"",ttl:900000}; }

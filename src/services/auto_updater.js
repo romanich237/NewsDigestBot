@@ -17,7 +17,7 @@ function updateSettings(config = {}) {
   const branch = cfg.branch || 'main';
   if (!/^[\w.-]+\/[\w.-]+$/.test(repository) || !/^[\w./-]+$/.test(branch) || branch.startsWith('-') || branch.includes('..')) throw new Error('Некорректные updates.repository или updates.branch');
   return { enabled: cfg.enabled !== false, autoInstall: cfg.autoInstall !== false, repository, branch,
-    intervalSeconds: Math.max(60, Number(cfg.intervalSeconds) || 60) };
+    intervalSeconds: Math.max(60, Number(cfg.intervalSeconds) || 300) };
 }
 
 function recoverUpdate(root) {

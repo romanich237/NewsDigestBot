@@ -1,5 +1,6 @@
 const Database = require('better-sqlite3');
 const path = require('path');
+const { tokenize } = require('../utils');
 
 class AppDatabase {
   constructor(file = path.join(__dirname, '../../data.db')) {
@@ -78,7 +79,18 @@ class AppDatabase {
   filterUnpublished(items,threshold,similarity,days) {
     const rows=this.db.prepare('SELECT title,url FROM published_news WHERE published_at>=?').all(new Date(Date.now()-days*86400000).toISOString());
     const urls=new Set(rows.map(r=>r.url));
-    return items.filter(x=>!urls.has(x.url)&&!rows.some(r=>similarity(x.title,r.title)>=threshold));
+    if (!(threshold > 0)) return items.filter(x=>!urls.has(x.url)&&!rows.some(r=>similarity(x.title,r.title)>=threshold));
+    const index = new Map();
+    for (const row of rows) for (const word of tokenize(row.title)) {
+      if (!index.has(word)) index.set(word, []);
+      index.get(word).push(row);
+    }
+    return items.filter(item => {
+      if (urls.has(item.url)) return false;
+      const candidates = new Set();
+      for (const word of tokenize(item.title)) for (const row of index.get(word)||[]) candidates.add(row);
+      return ![...candidates].some(row=>similarity(item.title,row.title)>=threshold);
+    });
   }
   getPublicationState(chatId) {
     return this.db.prepare('SELECT * FROM publication_state WHERE chat_id = ?').get(String(chatId));
