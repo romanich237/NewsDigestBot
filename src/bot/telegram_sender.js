@@ -9,7 +9,7 @@ const {
   sanitizeTelegramHtml,
 } = require("../services/post_format");
 const { removeAttribution, cleanBody, linkedTitle, linkBody, isTelegramSource, stripTelegramSourceText } = require("../services/source_link");
-const { premiumHtml, iconButton } = require("./premium_icons");
+const { sendWithEmoji, wrapContext } = require("./emoji");
 const { emojiHtml } = require("../services/telegram_entities");
 const { Telegraf, Markup } = require("telegraf");
 const { escapeHtml, validHttpUrl } = require("../utils");
@@ -32,6 +32,7 @@ class TelegramSender {
     this.pollingAbort = null;
     this.saveConfig = null;
     this.bot.use(async (ctx, next) => {
+      wrapContext(ctx);
       if (!this.isAllowed(ctx)) {
         if (ctx.callbackQuery) return ctx.answerCbQuery("Нет доступа.");
         return ctx.reply("Нет доступа.");
@@ -134,7 +135,7 @@ class TelegramSender {
   async replyApiReport(ctx) {
     const report = String(await this.onApi());
     const options={parse_mode:"HTML",disable_web_page_preview:true};
-    try {await ctx.reply(premiumHtml(report),options);} catch(error) {if(error.response?.error_code!==400)throw error;await ctx.reply(report,options);}
+    await ctx.reply(report,options);
   }
   settingsText() {
     const d = this.config.digest || {},
@@ -163,19 +164,17 @@ class TelegramSender {
       [Markup.button.callback("⏱ Интервал сбора", "ask_interval")],
       [Markup.button.callback("⏳ Пауза между постами", "ask_post_interval")],
       [Markup.button.callback("📝 Изменить подпись", "ask_footer")],
-      [Markup.button.callback("Получить HTML эмодзи", "emoji_html")],
-      [Markup.button.callback("⬅️ Назад", "panel")],
+      [Markup.button.callback("✨ Получить HTML эмодзи", "emoji_html")],
+      [Markup.button.callback("🏠 Назад", "panel")],
     ]);
   }
   async sendPanel(chatId) {
     const text = "<b>📰 Панель управления NewsDigestBot</b>\n\nВыберите действие:";
     const options = {parse_mode:"HTML", ...this.menuKb()};
-    const premium = {...options,reply_markup:{inline_keyboard:options.reply_markup.inline_keyboard.map(row=>row.map(iconButton))}};
-    try { return await this.bot.telegram.sendMessage(chatId,premiumHtml(text),premium); }
-    catch (error) {
-      if (error.response?.error_code !== 400) throw error;
-      return this.bot.telegram.sendMessage(chatId,text,options);
-    }
+    return this.sendUi(chatId,text,options);
+  }
+  sendUi(chatId,text,options) {
+    return sendWithEmoji((message,extra)=>this.bot.telegram.sendMessage(chatId,message,extra),text,options);
   }
   register() {
     this.bot.start(async (ctx) => {
@@ -184,10 +183,10 @@ class TelegramSender {
         if(ctx.chat.type!=='private'||!/^auth_[A-Za-z0-9_-]{32}$/.test(payload)) return ctx.reply('Недопустимый запрос.');
         const link=payload.slice(5), v=this.twoFactor?.inspect(link,ctx.from.id);
         if(!v)return ctx.reply('Запрос недействителен или истёк.');
-        return ctx.reply('Запрос входа в веб-панель. Сверь код с браузером: '+v.code+'\nПодтверждай только собственный вход.',Markup.inlineKeyboard([[Markup.button.callback('Подтвердить','auth_yes_'+link),Markup.button.callback('Отклонить','auth_no_'+link)]]));
+        return ctx.reply('Запрос входа в веб-панель. Сверь код с браузером: '+v.code+'\nПодтверждай только собственный вход.',Markup.inlineKeyboard([[Markup.button.callback('✅ Подтвердить','auth_yes_'+link),Markup.button.callback('❌ Отклонить','auth_no_'+link)]]));
       }
       return ctx.reply(
-        "Привет! Я NewsDigestBot.\n\nКоманды:\n/panel — панель управления кнопками\n/emoji — получить HTML премиум-эмодзи\n/preview — собрать и отправить дайджест в этот чат\n/digest — пересобрать дайджест\n/api — статистика API (только разрешённому пользователю).",
+        "🙂 Привет! Я NewsDigestBot.\n\nКоманды:\n/panel — панель управления кнопками\n/emoji — получить HTML премиум-эмодзи\n/preview — собрать и отправить дайджест в этот чат\n/digest — пересобрать дайджест\n/api — статистика API (только разрешённому пользователю).",
         Markup.inlineKeyboard([
           [Markup.button.callback("🎛 Открыть панель", "panel")],
         ]),
@@ -227,15 +226,14 @@ class TelegramSender {
       try {
         await this.replyApiReport(ctx);
       } catch (e) {
-        await ctx.reply(`Ошибка API-статистики: ${e.message}`);
+        await ctx.reply(`⚠️ Ошибка API-статистики: ${e.message}`);
       }
     });
     this.bot.action("panel", async (ctx) => {
       await ctx.answerCbQuery();
       const text = "<b>📰 Панель управления NewsDigestBot</b>\n\nВыберите действие:";
       const options = {parse_mode:"HTML", ...this.menuKb()};
-      const premium = {...options,reply_markup:{inline_keyboard:options.reply_markup.inline_keyboard.map(row=>row.map(iconButton))}};
-      await ctx.editMessageText(premiumHtml(text),premium).catch(()=>ctx.editMessageText(text,options).catch(()=>{}));
+      await ctx.editMessageText(text,options).catch(()=>{});
     });
     this.bot.action("digest_now", async (ctx) => {
       await ctx.answerCbQuery("Подбираю одну новость…");
@@ -282,12 +280,12 @@ class TelegramSender {
     this.bot.action("settings", async (ctx) => {
       await ctx.answerCbQuery();
       await ctx
-        .editMessageText(premiumHtml(this.settingsText()), {
+        .editMessageText(this.settingsText(), {
           parse_mode: "HTML",
           ...this.settingsKb(),
         })
         .catch(async () => {
-          await this.bot.telegram.sendMessage(
+          await this.sendUi(
             ctx.chat.id,
             this.settingsText(),
             { parse_mode: "HTML", ...this.settingsKb() },
