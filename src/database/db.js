@@ -25,6 +25,14 @@ class AppDatabase {
       CREATE INDEX IF NOT EXISTS idx_published_news_date ON published_news(published_at);
       CREATE INDEX IF NOT EXISTS idx_published_news_url ON published_news(url);
 
+      CREATE TABLE IF NOT EXISTS preview_news (
+        url TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        seen_at INTEGER NOT NULL,
+        rejected INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX IF NOT EXISTS idx_preview_news_seen ON preview_news(seen_at);
+
       CREATE TABLE IF NOT EXISTS api_usage (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         service TEXT NOT NULL,
@@ -87,6 +95,7 @@ class AppDatabase {
   cleanup(days) {
     this.db.transaction(() => {
       this.prunePublished(days);
+      this.db.prepare("DELETE FROM preview_news WHERE seen_at < ?").run(Date.now()-days*86400000);
       this.db.prepare('DELETE FROM article_cache WHERE expires_at<=?').run(Date.now());
       this.db.prepare('DELETE FROM article_cache WHERE url IN (SELECT url FROM article_cache ORDER BY expires_at DESC LIMIT -1 OFFSET 2000)').run();
       this.db.prepare("DELETE FROM bot_events WHERE created_at<datetime('now','-90 days')").run();
@@ -94,8 +103,17 @@ class AppDatabase {
     })();
     this.db.pragma('optimize');
   }
-  filterUnpublished(items,threshold,similarity,days) {
-    const rows=this.db.prepare('SELECT title,url FROM published_news WHERE published_at>=?').all(new Date(Date.now()-days*86400000).toISOString());
+  rememberPreview(item, rejected = false) {
+    if (!item?.url) return;
+    this.db.prepare("INSERT INTO preview_news(url,title,seen_at,rejected) VALUES(?,?,?,?) ON CONFLICT(url) DO UPDATE SET title=excluded.title, seen_at=excluded.seen_at, rejected=MAX(preview_news.rejected,excluded.rejected)").run(item.url,String(item.title||""),Date.now(),rejected?1:0);
+  }
+
+  filterUnpublished(items,threshold,similarity,days,includePreviews=false) {
+    const cutoff=Date.now()-days*86400000;
+    const rows=this.db.prepare('SELECT title,url FROM published_news WHERE published_at>=?').all(new Date(cutoff).toISOString());
+    // Rejected stories never enter automatic releases within the memory window.
+    // Merely viewed stories are excluded from manual previews, not automatic releases.
+    rows.push(...this.db.prepare("SELECT title,url FROM preview_news WHERE seen_at>=? AND (rejected=1 OR ?=1)").all(cutoff,includePreviews?1:0));
     const urls=new Set(rows.map(r=>r.url));
     if (!(threshold > 0)) return items.filter(x=>!urls.has(x.url)&&!rows.some(r=>similarity(x.title,r.title)>=threshold));
     const index = new Map();

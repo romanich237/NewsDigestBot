@@ -147,13 +147,14 @@ async function main() {
     activeRuns++;
     try {
       const all = await fetcher.fetchAll();
-      const fresh = db.filterUnpublished(all, config.digest.dedup_similarity || 0.86, jaccard, config.digest.memory_days || 30);
-      if (!fresh.length) throw new Error("Новых подходящих новостей нет.");
+      const fresh = db.filterUnpublished(all, config.digest.dedup_similarity || 0.86, jaccard, config.digest.memory_days || 30, true);
+      if (!fresh.length) throw new Error("Новых непоказанных новостей пока нет. Попробуй позже.");
       const item = (await fetcher.enrichArticles(fresh.slice(0,1)))[0];
       if (!item) throw new Error("Не удалось получить новость.");
       generator.calls = 0;
       const entry=await generator.fitEntry(await generator.generateOne(item));
       if(!entry)throw new Error("Не удалось подготовить полноценную новость в заданном лимите символов.");
+      db.rememberPreview(entry.item);
       return entry;
     } finally { activeRuns--; }
   }
@@ -224,7 +225,7 @@ async function main() {
       telegram = new TelegramSender(config, report, new PublicationPacer(db, config.schedule, { stopped: () => paused || shutting }));
       telegram.twoFactor = twoFactor;
       telegram.setConfigSaver(() => saveConfig(configFile, config));
-      telegram.setPreviewHandler(previewOne, publishPreview, manualChannels);
+      telegram.setPreviewHandler(previewOne, publishPreview, manualChannels, entry => db.rememberPreview(entry.item,true));
       ready = false;
       lastError = "Подключение к Telegram…";
       const activeBot = telegram;

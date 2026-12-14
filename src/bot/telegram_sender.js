@@ -249,9 +249,10 @@ class TelegramSender {
         return ctx.answerCbQuery("Предпросмотр истёк или уже обработан.");
       if (preview.busy) return ctx.answerCbQuery("Публикация уже выполняется.");
       if (ctx.match[1] === "no") {
+        await this.onRejectPreview(preview.entry);
         this.manualPreviews.delete(id);
         await ctx.answerCbQuery("Отменено");
-        await ctx.editMessageText("Новость не опубликована.").catch(()=>{});
+        await ctx.editMessageText("Новость отклонена. В следующих выпусках она не появится.").catch(()=>{});
         return;
       }
       preview.busy = true;
@@ -503,10 +504,11 @@ class TelegramSender {
       [Markup.button.callback("❌ Не публиковать", "manual_no_"+id)]
     ]));
   }
-  setPreviewHandler(fn, publish, channels) {
+  setPreviewHandler(fn, publish, channels, reject) {
     this.onPreview = fn;
     this.onPublishPreview = publish;
     this.getManualChannels = channels;
+    this.onRejectPreview = reject;
   }
 }
 module.exports = TelegramSender;
