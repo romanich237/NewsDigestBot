@@ -71,7 +71,7 @@ class TelegramSender {
     const raw = bodyFor(entry, this.config);
     if (raw) {
       const cleaned = cleanBody(raw, source, url);
-      if (cleaned) return linkBody(cleaned, title, url, entry.source_anchor, showSource);
+      if (visibleLength(cleaned.trim()) > 0) return linkBody(cleaned, title, url, entry.source_anchor, showSource);
     }
     const heading = "<b>" + linkedTitle(title, url, entry.source_anchor, showSource) + "</b>";
     return [heading, summary !== title ? escapeHtml(summary) : ""].filter(Boolean).join("\n\n");

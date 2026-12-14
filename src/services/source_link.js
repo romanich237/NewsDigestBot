@@ -3,6 +3,7 @@ const { escapeHtml, validHttpUrl } = require("../utils");
 
 function removeAttribution(text, source) {
   let value = String(text || "");
+  value = value.replace(/^\s*(?:\[\s*)?(?:ваш комментарий|ваше мнение|место для комментария|комментарий редакции|добавьте комментарий)(?:\s*[:.…!]+)?(?:\s*\])?\s*$/gimu, "");
   value = value.replace(/^\s*Источник\s*:[^\n]*(?:\n|$)/gimu, "");
   if (source && String(source).trim().length >= 2) {
     const name = String(source).trim().replace(/[.*+?^$(){}|[\]\\]/g, "\\$&");
@@ -16,7 +17,7 @@ function cleanBody(html, source, url) {
     if ($(el).attr("href") === url) $(el).replaceWith($(el).contents());
   });
   $("p,div,footer,aside").each((_, el) => {
-    if (/^\s*Источник\s*:/iu.test($(el).text())) $(el).remove();
+    if (/^\s*Источник\s*:/iu.test($(el).text()) || !removeAttribution($(el).text(),source)) $(el).remove();
   });
   function walk(el) {
     for (const child of [...(el.children || [])]) {
