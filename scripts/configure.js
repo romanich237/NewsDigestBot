@@ -207,7 +207,7 @@ async function configure(
   file = path.resolve(__dirname, "../.env"),
   options = {},
 ) {
-  const example = readEnv(path.resolve(__dirname, "../.env.example"));
+  const example = require("../src/services/default_config")();
   const existing = readConfig(file);
   const { prepareConfig } = require("../src/services/configuration");
   const cfg = prepareConfig(example, existing);
@@ -399,7 +399,7 @@ async function configure(
 if (require.main === module)
   configure(
     process.argv.slice(2).find((arg) => !arg.startsWith("--")),
-    { webOnly: process.argv.includes("--web-only") },
+    { webOnly: true },
   ).catch((error) => {
     console.error(error.message);
     process.exitCode = 1;

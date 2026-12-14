@@ -24,7 +24,7 @@ const { startDuckDns } = require("./services/duckdns");
 const { hashPassword } = require("./web/security");
 const { readEnv, readConfig, writeEnv } = require("./services/env_config");
 const configFile = path.join(ROOT, ".env");
-const config = prepareConfig(readEnv(path.join(ROOT, ".env.example")), readConfig(configFile));
+const config = prepareConfig(require("./services/default_config")(), readConfig(configFile));
 if (!fs.existsSync(configFile)) writeEnv(configFile, config);
 if (
   config.web?.password &&
