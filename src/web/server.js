@@ -20,6 +20,9 @@ const {
 
 const STATIC_FILES = {
   "/favicon.svg": ["favicon.svg", "image/svg+xml"],
+  "/favicon.ico": ["favicon.svg", "image/svg+xml"],
+  "/theme.js": ["theme.js", "text/javascript; charset=utf-8"],
+  "/theme.css": ["theme.css", "text/css; charset=utf-8"],
   "/": ["index.html", "text/html; charset=utf-8"],
   "/panel.js": ["panel.js", "text/javascript; charset=utf-8"],
   "/panel-fields.js": ["panel-fields.js", "text/javascript; charset=utf-8"],
