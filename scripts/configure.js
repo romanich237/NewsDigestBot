@@ -81,7 +81,7 @@ async function configureWeb(current, ask) {
       }
     }
   }
-  web.enabled = await yesNo("Нужна веб-панель?", web.enabled === true);
+  web.enabled = true;
   if (!web.enabled) return web;
   console.log(
     "Панель позволит настроить Telegram, ИИ, источники и расписание в браузере.",
@@ -329,7 +329,7 @@ async function configure(
       cfg.web = await configureWeb({ ...cfg.web, enabled: true }, ask);
       if (!cfg.web.enabled)
         throw new Error(
-          "Для настройки в браузере нужна веб-панель. Выбери терминальную настройку в установщике, если она не нужна.",
+          "Для настройки в браузере нужна веб-панель.",
         );
     }
     const order = [

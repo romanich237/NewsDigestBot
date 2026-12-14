@@ -20,8 +20,8 @@ BACKUP=""
 WAS_ACTIVE=0
 WAS_ENABLED=0
 ROLLBACK_READY=0
-systemctl is-active --quiet "$SERVICE" && WAS_ACTIVE=1
-systemctl is-enabled --quiet "$SERVICE" && WAS_ENABLED=1
+systemctl is-active --quiet "$SERVICE" 2>/dev/null && WAS_ACTIVE=1
+systemctl is-enabled --quiet "$SERVICE" 2>/dev/null && WAS_ENABLED=1
 rollback_install() {
   local rc=$?
   trap - EXIT INT TERM
@@ -29,7 +29,9 @@ rollback_install() {
   set +e
   echo "Установка завершилась ошибкой ($rc)." >&2
   if [ "$ROLLBACK_READY" -eq 1 ]; then
-    systemctl stop "$SERVICE"
+    if [ "$(systemctl show -p LoadState --value "$SERVICE" 2>/dev/null || true)" = loaded ]; then
+      systemctl stop "$SERVICE" || true
+    fi
     local failed
     failed="$(mktemp -d /opt/newsdigest-failed.XXXXXXXX)" || exit "$rc"
     if [ -e "$APP_DIR" ]; then
@@ -52,8 +54,14 @@ rollback_install() {
       fi
     done
     systemctl daemon-reload
-    if [ "$WAS_ENABLED" -eq 1 ]; then systemctl enable "$SERVICE"; else systemctl disable "$SERVICE"; fi
-    if command -v nginx >/dev/null && nginx -t; then systemctl reload nginx; fi
+    if [ "$WAS_ENABLED" -eq 1 ]; then
+      systemctl enable "$SERVICE"
+    elif [ -f "/etc/systemd/system/$SERVICE.service" ]; then
+      systemctl disable "$SERVICE"
+    else
+      rm -f "/etc/systemd/system/multi-user.target.wants/$SERVICE.service"
+    fi
+    if command -v nginx >/dev/null && systemctl is-active --quiet nginx && nginx -t; then systemctl reload nginx; fi
     if [ "$WAS_ACTIVE" -eq 1 ]; then
       systemctl start "$SERVICE" || echo "Не удалось запустить прежний сервис" >&2
     fi
@@ -106,7 +114,14 @@ if [ ! -f "$APP_DIR/.env" ] && [ "$SRC_DIR" != "$APP_DIR" ]; then
     install -m 600 "$SRC_DIR/config.json" "$APP_DIR/config.json"
   fi
 fi
-echo "[5/8] Настройка конфигурации…"
+chown -R "$APP_USER:$APP_USER" "$APP_DIR"
+echo "[5/8] Устанавливаю зависимости приложения…"
+if [ -f "$APP_DIR/package-lock.json" ]; then
+  (cd "$APP_DIR" && runuser -u "$APP_USER" -- env HOME="$APP_DIR" npm ci --omit=dev --no-audit --no-fund)
+else
+  (cd "$APP_DIR" && runuser -u "$APP_USER" -- env HOME="$APP_DIR" npm install --omit=dev --no-audit --no-fund)
+fi
+echo "[6/8] Настройка конфигурации…"
 # No keys or passwords are passed through argv/environment or printed by the wizard.
 echo "В браузере доступны проверка Telegram и ИИ, HTML-редактор и автосохранение."
 "$NODE_BIN" "$APP_DIR/scripts/configure.js" "$APP_DIR/.env" --web-only
@@ -129,12 +144,6 @@ if [ ! -s "$PROXY_FILE" ]; then
 fi
 chown -R "$APP_USER:$APP_USER" "$APP_DIR"
 chmod 600 "$APP_DIR/.env"
-echo "[6/8] Устанавливаю зависимости приложения…"
-if [ -f "$APP_DIR/package-lock.json" ]; then
-  (cd "$APP_DIR" && runuser -u "$APP_USER" -- env HOME="$APP_DIR" npm ci --omit=dev --no-audit --no-fund)
-else
-  (cd "$APP_DIR" && runuser -u "$APP_USER" -- env HOME="$APP_DIR" npm install --omit=dev --no-audit --no-fund)
-fi
 (cd "$APP_DIR" && runuser -u "$APP_USER" -- "$NODE_BIN" src/main.js --validate-install)
 
 WEB_ENABLED="$("$NODE_BIN" -p "require('$APP_DIR/src/services/env_config').readConfig('$APP_DIR/.env').web?.enabled === true")"
@@ -158,6 +167,7 @@ if [ "$WEB_ENABLED" = true ] && [ "$WEB_SSL" = true ]; then
   if [ -n "$WEB_DOMAIN" ]; then
     apt-get update
     apt-get install -y nginx certbot python3-certbot-nginx
+    mkdir -p /etc/nginx/sites-available /etc/nginx/sites-enabled
     cat > "/etc/nginx/sites-available/$SERVICE" <<NGINX
 server {
   listen 80;
@@ -172,7 +182,6 @@ server {
 }
 NGINX
     ln -sf "/etc/nginx/sites-available/$SERVICE" "/etc/nginx/sites-enabled/$SERVICE"
-    if [ -L /etc/nginx/sites-enabled/default ]; then unlink /etc/nginx/sites-enabled/default; fi
     nginx -t
     systemctl enable --now nginx
     systemctl reload nginx
