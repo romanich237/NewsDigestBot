@@ -121,6 +121,8 @@ if [ -f "$APP_DIR/package-lock.json" ]; then
 else
   (cd "$APP_DIR" && runuser -u "$APP_USER" -- env HOME="$APP_DIR" npm install --omit=dev --no-audit --no-fund)
 fi
+echo "Проверяю работоспособность SQLite…"
+(cd "$APP_DIR" && runuser -u "$APP_USER" -- "$NODE_BIN" -e 'const db = new (require("better-sqlite3"))(":memory:"); db.prepare("SELECT 1").get(); db.close(); console.log("SQLite работает");')
 echo "[6/8] Настройка конфигурации…"
 # No keys or passwords are passed through argv/environment or printed by the wizard.
 echo "В браузере доступны проверка Telegram и ИИ, HTML-редактор и автосохранение."
@@ -165,8 +167,16 @@ if [ "$WEB_ENABLED" = true ] && [ "$WEB_SSL" = true ]; then
   fi
   # The wizard already records the user’s choice of automatic HTTPS.
   if [ -n "$WEB_DOMAIN" ]; then
-    apt-get update
-    apt-get install -y nginx certbot python3-certbot-nginx
+    MISSING_WEB_PACKAGES=()
+    for package in nginx certbot python3-certbot-nginx; do
+      if [ "$(dpkg-query -W -f='${Status}' "$package" 2>/dev/null || true)" != "install ok installed" ]; then
+        MISSING_WEB_PACKAGES+=("$package")
+      fi
+    done
+    if [ "${#MISSING_WEB_PACKAGES[@]}" -gt 0 ]; then
+      DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get update
+      DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get install -y --no-upgrade "${MISSING_WEB_PACKAGES[@]}"
+    fi
     mkdir -p /etc/nginx/sites-available /etc/nginx/sites-enabled
     cat > "/etc/nginx/sites-available/$SERVICE" <<NGINX
 server {
@@ -221,8 +231,12 @@ systemctl enable "$SERVICE"
 systemctl restart "$SERVICE"
 for attempt in $(seq 1 10); do
   sleep 2
-  systemctl is-active --quiet "$SERVICE" || { echo "Сервис не запустился" >&2; exit 1; }
-  [ "$(systemctl show -p NRestarts --value "$SERVICE")" = 0 ] || { echo "Сервис перезапускается" >&2; exit 1; }
+  if ! systemctl is-active --quiet "$SERVICE" || [ "$(systemctl show -p NRestarts --value "$SERVICE")" != 0 ]; then
+    echo "Сервис не запустился или перезапускается. Последние сообщения:" >&2
+    systemctl status "$SERVICE" --no-pager -l >&2 || true
+    journalctl -u "$SERVICE" -n 40 --no-pager >&2 || true
+    exit 1
+  fi
 done
 ROLLBACK_READY=0
 echo "Готово. Сервис запущен: $SERVICE"

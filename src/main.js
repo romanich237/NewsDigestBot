@@ -44,6 +44,12 @@ async function main() {
         config.setup?.completed !== false ||
         !config.web.enabled,
     );
+    if (!errors.length && args.has("--validate-install")) {
+      try {
+        const sqlite = new (require("better-sqlite3"))(":memory:");
+        try { sqlite.prepare("SELECT 1").get(); } finally { sqlite.close(); }
+      } catch (error) { errors.push("SQLite не работает: " + error.message); }
+    }
     if (errors.length) console.error(errors.join("\n"));
     else console.log("Конфигурация бота корректна");
     process.exitCode = errors.length ? 1 : 0;

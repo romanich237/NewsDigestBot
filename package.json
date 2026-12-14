@@ -1,6 +1,6 @@
 {
   "name": "news-digest-bot",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "description": "Telegram news digests with custom AI APIs and rich formatting.",
   "main": "src/main.js",
   "type": "commonjs",
@@ -23,5 +23,8 @@
     "socks-proxy-agent": "^8.0.5",
     "telegraf": "^4.16.3",
     "better-sqlite3": "^11.10.0"
+  },
+  "allowScripts": {
+    "better-sqlite3@11.10.0": true
   }
 }
