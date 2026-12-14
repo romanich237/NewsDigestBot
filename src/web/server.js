@@ -285,6 +285,7 @@ function createWebServer(context) {
           ...status(),
           publicationJob,
           report: report().replace(/<[^>]+>/g, ""),
+          apiStatistics: context.apiStatistics?.(),
           updates,
           targets: config.telegram.targets.filter(
             (target) => target.enabled !== false,

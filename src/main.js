@@ -289,6 +289,7 @@ async function main() {
       requestUpdate: () => updater?.requestNow() || false,
       status,
       report,
+      apiStatistics: () => buildApiReport.statistics(config, tracker || new ApiTracker(db,config)),
       runNow: async () => {
         const id = targetIds()[0];
         if (!id) throw new Error("Добавь активного получателя");

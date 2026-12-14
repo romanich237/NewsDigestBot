@@ -29,6 +29,12 @@ class ApiTracker {
     this.db.trackUsage(service, operation, { ...usage, total_tokens: total }, usd, this.estimateRub(usd));
     return { totalTokens: total, usd, rub: this.estimateRub(usd) };
   }
+  quotaUsage(service, period, now = new Date()) {
+    const date = now.toISOString();
+    if (period === "day") return this.db.requestsSince(service,date.slice(0,10)+" 00:00:00");
+    if (period === "month") return this.db.requestsSince(service,date.slice(0,7)+"-01 00:00:00");
+    return null;
+  }
   summary() { return this.db.usageSummary(); }
   month() { return this.db.recentUsage(30); }
 }

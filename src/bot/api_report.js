@@ -1,4 +1,40 @@
-function fmt(n){return Number(n||0).toFixed(6)}
-module.exports=function buildApiReport(config,tracker){const all=tracker.month();const month=tracker.month();const lines=['<b>📊 API мониторинг NewsDigestBot</b>','',`Период: последние 30 дней.`];for(const s of all){lines.push(`\n<b>${escape(s.service)}</b>`);lines.push(`Запросов: ${s.requests||0}`);if((s.total_tokens||0)>0)lines.push(`Токенов: ${s.total_tokens||0}`,`Входящие: ${s.prompt_tokens||0}`,`Исходящие: ${s.completion_tokens||0}`,`Оценка: $${fmt(s.estimated_usd)} ≈ ₽${fmt(s.estimated_rub)}`);}const budget=tracker.budgetStatus();lines.push('\n<b>Расходы ИИ (UTC)</b>', 'Сегодня: $'+fmt(budget.day)+' / '+(budget.dayLimit||'без лимита'), 'Месяц: $'+fmt(budget.month)+' / '+(budget.monthLimit||'без лимита'));const limits=config.monitoring?.free_limits||{};lines.push('\n<b>Лимиты из config</b>');for(const [k,v] of Object.entries(limits)){const m=month.find(x=>x.service===k);lines.push(`${k}: ${m?.requests||0}/${v.requests||'—'} запросов${v.note?` — ${escape(v.note)}`:''}`);}lines.push('\nСтоимость рассчитывается по ценам в monitoring.custom и monitoring.backup_ai. Нулевая оценка не означает бесплатный API.');lines.push('\nСтатистика считает локальные запросы бота; лимиты и цены провайдеров могут изменяться.');return lines.join('\n');}
-function escape(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
-
+const { escapeHtml } = require("../utils");
+const names = {custom:"Основная модель ИИ",backup_ai:"Резервная модель ИИ",newsapi:"NewsAPI",gnews:"GNews",mediastack:"Mediastack",telegram:"Telegram",rss:"RSS-ленты",reddit:"Reddit",mastodon:"Mastodon",mastodon_api:"Mastodon API",google_news:"Google Новости",unsplash:"Unsplash",vk:"ВКонтакте"};
+const name = service => names[service] || service;
+const number = value => Number(value || 0).toLocaleString("ru-RU");
+const money = value => Number(value || 0).toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:8});
+function statistics(config, tracker) {
+  const services = tracker.month().map(row => {
+    const ai = ["custom","backup_ai"].includes(row.service);
+    const rate = config.monitoring?.[row.service] || {};
+    const priced = ai && (Number(rate.usd_per_million_tokens)>0 || Number(rate.input_usd_per_million)>0 || Number(rate.output_usd_per_million)>0);
+    return {...row,name:name(row.service),ai,priced};
+  });
+  const budget = tracker.budgetStatus();
+  const quotas = Object.entries(config.monitoring?.free_limits || {}).map(([service,limit]) => ({
+    name:name(service),period:limit.period,limit:Number(limit.requests)||0,used:tracker.quotaUsage(service,limit.period)
+  }));
+  const totals = services.reduce((out,s) => {
+    out.requests += Number(s.requests)||0;
+    out.tokens += Number(s.total_tokens)||0;
+    out.usd += Number(s.estimated_usd)||0;
+    out.rub += Number(s.estimated_rub)||0;
+    return out;
+  },{requests:0,tokens:0,usd:0,rub:0});
+  return {services,budget,quotas,totals,unpriced:services.some(s=>s.ai&&!s.priced)};
+}
+function report(config,tracker) {
+  const s=statistics(config,tracker);
+  const lines=["<b>📊 Статистика API</b>","Последние 30 дней","", "Запросов: "+number(s.totals.requests),"Токенов: "+number(s.totals.tokens),"Расчётные расходы: $"+money(s.totals.usd)+" / "+money(s.totals.rub)+" ₽"];
+  for(const row of s.services) {
+    lines.push("", "<b>"+escapeHtml(row.name)+"</b>", "Запросов: "+number(row.requests));
+    if(row.ai) lines.push("Входящие токены: "+number(row.prompt_tokens),"Исходящие токены: "+number(row.completion_tokens),row.priced?"Расходы: $"+money(row.estimated_usd)+" / "+money(row.estimated_rub)+" ₽":"Стоимость не настроена");
+  }
+  lines.push("","<b>Бюджет ИИ (UTC)</b>","Сегодня: $"+money(s.budget.day)+" / "+(s.budget.dayLimit?"$"+money(s.budget.dayLimit):"без лимита"),"В этом месяце: $"+money(s.budget.month)+" / "+(s.budget.monthLimit?"$"+money(s.budget.monthLimit):"без лимита"));
+  if(s.quotas.length) lines.push("","<b>Лимиты источников</b>");
+  for(const q of s.quotas) lines.push(escapeHtml(q.name)+": "+(q.used===null?"нет данных":number(q.used))+" / "+(q.limit?number(q.limit):"—")+" ("+({day:"сутки",month:"месяц",provider:"по тарифу"}[q.period]||"по тарифу")+")");
+  lines.push("","Расходы рассчитаны по заданным тарифам. Это не баланс API. Нулевые расходы не означают бесплатный доступ.");
+  return lines.join("\n");
+}
+module.exports=report;
+module.exports.statistics=statistics;
