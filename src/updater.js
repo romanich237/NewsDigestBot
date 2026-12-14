@@ -14,7 +14,7 @@ async function run(cmd, args, cwd, timeout = 120000) {
 }
 function managed(file) {
   if (!file || /[\x00-\x1f]/.test(file) || file.includes('\\') || file.startsWith('/') || file.split('/').some(p => !p || p === '..' || p === '.')) return false;
-  return !file.split('/').some(p => ['.git', '.updates', '.npm', 'node_modules', 'logs'].includes(p) || /^config\.json(?:\.|$)/.test(p) || /\.db(?:-shm|-wal)?$/.test(p));
+  return !file.split('/').some(p => ['.git', '.updates', '.npm', 'node_modules', 'logs'].includes(p) || (p !== '.env.example' && /^\.env(?:\.|$)/.test(p)) || /^config\.json(?:\.|$)/.test(p) || /\.db(?:-shm|-wal)?$/.test(p));
 }
 function safePath(root, file) {
   if (!managed(file)) throw new Error(`Защищённый путь: ${file}`);
@@ -151,7 +151,7 @@ async function check(root, settings, checkOnly = false) {
 }
 async function main() {
   if (process.argv.includes('--check')) {
-    const settings = updateSettings(readJson(path.join(ROOT, 'config.json'), {}));
+    const settings = updateSettings(require('./services/env_config').readConfig(path.join(ROOT, '.env')));
     await check(ROOT, settings, true);
     const status = readJson(path.join(ROOT, '.updates/status.json'));
     console.log(`[UPDATE] Установлено: ${status.installed || 'не определено'}, GitHub: ${status.available}. ${status.updateAvailable ? 'Есть обновление' : 'Актуальная версия'}`);
@@ -176,7 +176,7 @@ async function main() {
   try {
     recoverUpdate(ROOT);
     do {
-      const settings = updateSettings(readJson(path.join(ROOT, 'config.json'), {}));
+      const settings = updateSettings(require('./services/env_config').readConfig(path.join(ROOT, '.env')));
       if (!settings.enabled) return;
       try { if (await check(ROOT, settings, process.argv.includes('--check'))) return; }
       catch (error) {

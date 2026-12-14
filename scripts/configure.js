@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 const fs = require("fs");
+const { readEnv, readConfig, writeEnv } = require("../src/services/env_config");
 const path = require("path");
 const readline = require("readline");
 const { Writable } = require("stream");
@@ -15,9 +16,6 @@ const LABELS = {
   telegram: "Telegram: бот, администраторы и получатели",
   ai: "Выбор ИИ и формат постов",
   custom: "Свой OpenAI-совместимый API: URL, ключ и модель",
-  openai: "OpenAI",
-  google_ai: "Google Gemini",
-  clodex: "CLODEX",
   news_sources: "Источники новостей",
   digest: "Состав и обработка выпуска",
   images: "Фото к публикациям",
@@ -205,15 +203,11 @@ async function configureWeb(current, ask) {
   return web;
 }
 async function configure(
-  file = path.resolve(__dirname, "../config.json"),
+  file = path.resolve(__dirname, "../.env"),
   options = {},
 ) {
-  const example = JSON.parse(
-    fs.readFileSync(path.resolve(__dirname, "../config.example.json"), "utf8"),
-  );
-  const existing = fs.existsSync(file)
-    ? JSON.parse(fs.readFileSync(file, "utf8"))
-    : {};
+  const example = readEnv(path.resolve(__dirname, "../.env.example"));
+  const existing = readConfig(file);
   const { prepareConfig } = require("../src/services/configuration");
   const cfg = prepareConfig(example, existing);
   let muted = false;
@@ -294,7 +288,7 @@ async function configure(
     if (value && !Array.isArray(value) && typeof value === "object") {
       const result = {};
       for (const [k, v] of Object.entries(value))
-        result[k] = await field(`${key}.${k}`, v);
+        result[k] = key === "ai" && k === "provider" ? "custom" : await field(`${key}.${k}`, v);
       return result;
     }
     const hidden = secret(key);
@@ -340,9 +334,6 @@ async function configure(
     const order = [
       "telegram",
       "ai",
-      "openai",
-      "google_ai",
-      "clodex",
       "custom",
       "news_sources",
       "digest",
@@ -374,12 +365,7 @@ async function configure(
             ? await configureTelegram(cfg.telegram, ask)
             : await field(section, cfg[section]);
     }
-    const provider =
-      { google: "google_ai", gemini: "google_ai", chatgpt: "openai" }[
-        cfg.ai.provider
-      ] || cfg.ai.provider;
-    if (!["openai", "google_ai", "clodex", "custom"].includes(provider))
-      throw new Error("ai.provider: openai, google, clodex или custom");
+    cfg.ai.provider = "custom";
     if (!["html", "rich_html"].includes(cfg.ai.format))
       throw new Error("ai.format: html или rich_html");
     if (!options.webOnly) {
@@ -396,12 +382,7 @@ async function configure(
       fs.copyFileSync(file, backup);
       fs.chmodSync(backup, 0o600);
     }
-    const temp = `${file}.tmp`;
-    fs.writeFileSync(temp, JSON.stringify(cfg, null, 2) + "\n", {
-      mode: 0o600,
-    });
-    fs.renameSync(temp, file);
-    fs.chmodSync(file, 0o600);
+    writeEnv(file, cfg);
     console.log(`\nКонфигурация сохранена: ${file}`);
     console.log(
       options.webOnly

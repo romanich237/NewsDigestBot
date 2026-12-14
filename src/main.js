@@ -8,7 +8,7 @@ const { jaccard } = require("./utils");
 const AppDatabase = require("./database/db");
 const ApiTracker = require("./services/api_tracker");
 const NewsFetcher = require("./services/news_fetcher");
-const LlmClient = require("./services/clodex_client");
+const LlmClient = require("./services/llm_client");
 const DigestGenerator = require("./services/digest_generator");
 const TelegramSender = require("./bot/telegram_sender");
 const buildApiReport = require("./bot/api_report");
@@ -20,16 +20,10 @@ const {
 } = require("./services/configuration");
 const { startDuckDns } = require("./services/duckdns");
 const { hashPassword } = require("./web/security");
-const configFile = path.join(ROOT, "config.json");
-const example = JSON.parse(
-  fs.readFileSync(path.join(ROOT, "config.example.json"), "utf8"),
-);
-const config = prepareConfig(
-  example,
-  fs.existsSync(configFile)
-    ? JSON.parse(fs.readFileSync(configFile, "utf8"))
-    : {},
-);
+const { readEnv, readConfig, writeEnv } = require("./services/env_config");
+const configFile = path.join(ROOT, ".env");
+const config = prepareConfig(readEnv(path.join(ROOT, ".env.example")), readConfig(configFile));
+if (!fs.existsSync(configFile)) writeEnv(configFile, config);
 if (
   config.web?.password &&
   !/^(?:CHANGE_ME|scrypt\$)/.test(config.web.password)

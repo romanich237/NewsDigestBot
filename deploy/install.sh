@@ -31,13 +31,13 @@ if ! id "$APP_USER" >/dev/null 2>&1; then
 fi
 mkdir -p "$APP_DIR"
 if [ "$SRC_DIR" != "$APP_DIR" ]; then
-  (cd "$SRC_DIR" && tar cf - --exclude=node_modules --exclude=.git --exclude=.updates --exclude=.npm --exclude=logs --exclude='*.db*' --exclude=config.json --exclude='config.json.*.bak' .) | (cd "$APP_DIR" && tar xf -)
+  (cd "$SRC_DIR" && tar cf - --exclude=node_modules --exclude=.git --exclude=.updates --exclude=.npm --exclude=logs --exclude='*.db*' --exclude=.env --exclude='.env.*.bak' --exclude=config.json --exclude='config.json.*.bak' .) | (cd "$APP_DIR" && tar xf -)
 fi
-if [ ! -f "$APP_DIR/config.json" ]; then
-  if [ -f "$SRC_DIR/config.json" ] && [ "$SRC_DIR" != "$APP_DIR" ]; then
-    cp "$SRC_DIR/config.json" "$APP_DIR/config.json"
-  else
-    cp "$APP_DIR/config.example.json" "$APP_DIR/config.json"
+if [ ! -f "$APP_DIR/.env" ] && [ "$SRC_DIR" != "$APP_DIR" ]; then
+  if [ -f "$SRC_DIR/.env" ]; then
+    install -m 600 "$SRC_DIR/.env" "$APP_DIR/.env"
+  elif [ -f "$SRC_DIR/config.json" ] && [ ! -f "$APP_DIR/config.json" ]; then
+    install -m 600 "$SRC_DIR/config.json" "$APP_DIR/config.json"
   fi
 fi
 echo "[5/8] Настройка конфигурации…"
@@ -46,12 +46,12 @@ echo "В браузере доступны проверка Telegram и ИИ, HT
 while true; do
   read -rp "Настроить бота в браузере? [да]: " SETUP_MODE
   case "${SETUP_MODE:-да}" in
-    да|д|yes|y|1) "$NODE_BIN" "$APP_DIR/scripts/configure.js" "$APP_DIR/config.json" --web-only; break ;;
-    нет|н|no|n|0) "$NODE_BIN" "$APP_DIR/scripts/configure.js" "$APP_DIR/config.json"; break ;;
+    да|д|yes|y|1) "$NODE_BIN" "$APP_DIR/scripts/configure.js" "$APP_DIR/.env" --web-only; break ;;
+    нет|н|no|n|0) "$NODE_BIN" "$APP_DIR/scripts/configure.js" "$APP_DIR/.env"; break ;;
     *) echo "Ответь да или нет." ;;
   esac
 done
-"$NODE_BIN" "$APP_DIR/scripts/select_port.js" "$APP_DIR/config.json"
+"$NODE_BIN" "$APP_DIR/scripts/select_port.js" "$APP_DIR/.env"
 mkdir -p "$APP_DIR/logs"
 mkdir -p "$APP_DIR/data/proxies"
 PROXY_FILE="$APP_DIR/data/proxies/socks5.txt"
@@ -69,7 +69,7 @@ if [ ! -s "$PROXY_FILE" ]; then
   fi
 fi
 chown -R "$APP_USER:$APP_USER" "$APP_DIR"
-chmod 600 "$APP_DIR/config.json"
+chmod 600 "$APP_DIR/.env"
 echo "[6/8] Устанавливаю зависимости приложения…"
 if [ -f "$APP_DIR/package-lock.json" ]; then
   (cd "$APP_DIR" && runuser -u "$APP_USER" -- env HOME="$APP_DIR" npm ci --omit=dev --no-audit --no-fund)
@@ -78,16 +78,16 @@ else
 fi
 (cd "$APP_DIR" && runuser -u "$APP_USER" -- "$NODE_BIN" src/main.js --validate-install)
 
-WEB_ENABLED="$("$NODE_BIN" -p "JSON.parse(require('fs').readFileSync('$APP_DIR/config.json')).web?.enabled === true")"
-WEB_DOMAIN="$("$NODE_BIN" -p "JSON.parse(require('fs').readFileSync('$APP_DIR/config.json')).web?.domain || ''")"
-WEB_PORT="$("$NODE_BIN" -p "Number(JSON.parse(require('fs').readFileSync('$APP_DIR/config.json')).web?.port || 3000)")"
-WEB_SSL="$("$NODE_BIN" -p "JSON.parse(require('fs').readFileSync('$APP_DIR/config.json')).web?.auto_ssl === true")"
-WEB_EMAIL="$("$NODE_BIN" -p "JSON.parse(require('fs').readFileSync('$APP_DIR/config.json')).web?.ssl_email || ''")"
+WEB_ENABLED="$("$NODE_BIN" -p "require('$APP_DIR/src/services/env_config').readConfig('$APP_DIR/.env').web?.enabled === true")"
+WEB_DOMAIN="$("$NODE_BIN" -p "require('$APP_DIR/src/services/env_config').readConfig('$APP_DIR/.env').web?.domain || ''")"
+WEB_PORT="$("$NODE_BIN" -p "Number(require('$APP_DIR/src/services/env_config').readConfig('$APP_DIR/.env').web?.port || 3000)")"
+WEB_SSL="$("$NODE_BIN" -p "require('$APP_DIR/src/services/env_config').readConfig('$APP_DIR/.env').web?.auto_ssl === true")"
+WEB_EMAIL="$("$NODE_BIN" -p "require('$APP_DIR/src/services/env_config').readConfig('$APP_DIR/.env').web?.ssl_email || ''")"
 echo "[7/8] Проверяю настройки веб-панели и SSL…"
-DUCKDNS_ENABLED="$("$NODE_BIN" -p "JSON.parse(require('fs').readFileSync('$APP_DIR/config.json')).web?.duckdns?.enabled === true")"
+DUCKDNS_ENABLED="$("$NODE_BIN" -p "require('$APP_DIR/src/services/env_config').readConfig('$APP_DIR/.env').web?.duckdns?.enabled === true")"
 if [ "$DUCKDNS_ENABLED" = true ]; then
   echo "Обновляю DuckDNS и ожидаю привязку домена к IPv4 сервера…"
-  "$NODE_BIN" "$APP_DIR/src/services/duckdns.js" "$APP_DIR/config.json"
+  "$NODE_BIN" "$APP_DIR/src/services/duckdns.js" "$APP_DIR/.env"
 fi
 SSL_DONE=0
 if [ "$WEB_ENABLED" = true ] && [ "$WEB_SSL" = true ]; then
@@ -152,7 +152,7 @@ systemctl daemon-reload
 systemctl enable "$SERVICE"
 systemctl restart "$SERVICE"
 echo "Готово. Сервис запущен: $SERVICE"
-echo "Конфигурация: $APP_DIR/config.json"
+echo "Конфигурация: $APP_DIR/.env"
 echo "После открытия панели войди по заданному паролю, заполни настройки и нажми Сохранить и включить бота."
 echo "Резервная настройка через терминал: sudo -u $APP_USER $NODE_BIN $APP_DIR/scripts/configure.js"
 echo "После изменения настроек: sudo systemctl restart $SERVICE"

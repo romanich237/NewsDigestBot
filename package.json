@@ -1,7 +1,7 @@
 {
   "name": "news-digest-bot",
   "version": "1.5.1",
-  "description": "Telegram news digests with OpenAI, Google Gemini, CLODEX and rich formatting.",
+  "description": "Telegram news digests with custom AI APIs and rich formatting.",
   "main": "src/main.js",
   "type": "commonjs",
   "scripts": {

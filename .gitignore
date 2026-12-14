@@ -9,3 +9,7 @@ data.db-wal
 
 .updates/
 config.json.*.bak
+
+.env
+.env.*
+!.env.example

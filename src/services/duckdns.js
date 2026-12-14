@@ -49,7 +49,7 @@ async function waitForDns(settings) {
   throw new Error('DNS DuckDNS ещё не обновился. Подожди несколько минут и повтори установку.');
 }
 if(require.main===module) {
-  const config=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
+  const config=require('./env_config').readConfig(process.argv[2]);
   waitForDns(config.web.duckdns).then(()=>console.log('DuckDNS готов для выпуска SSL')).catch(error=>{console.error(error.message);process.exitCode=1;});
 }
 module.exports={normalizeDomain,updateDuckDns,startDuckDns,waitForDns};

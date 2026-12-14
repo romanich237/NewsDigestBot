@@ -1,4 +1,5 @@
 const fs = require("fs");
+const { writeEnv, normalizeConfig } = require("./env_config");
 const path = require("path");
 const { resolveLlm } = require("./llm_config");
 const { updateSettings } = require("./auto_updater");
@@ -249,7 +250,7 @@ function validate(config, ready = false) {
     );
     number(proxySettings.timeout_ms, 1000, 60000, "Резервные прокси: таймаут");
   }
-  for (const key of ["openai", "google_ai", "clodex", "custom"]) {
+  for (const key of ["custom"]) {
     const cfg = config[key];
     if (!cfg) continue;
     number(cfg.timeout_ms, 1000, 300000, `${key}: таймаут`);
@@ -257,14 +258,9 @@ function validate(config, ready = false) {
     if (cfg.base_url && !http(cfg.base_url))
       errors.push(`${key}: неверный Base URL`);
   }
-  const providers = {
-    google: "google_ai",
-    gemini: "google_ai",
-    chatgpt: "openai",
-  };
-  const selected = providers[config.ai.provider] || config.ai.provider;
+  const selected = config.ai.provider;
   fail(
-    ["openai", "google_ai", "clodex", "custom"].includes(selected),
+    ["custom"].includes(selected),
     "Выбери ИИ-провайдера",
   );
   if (selected === "custom" && config.custom?.base_url) {
@@ -280,7 +276,7 @@ function validate(config, ready = false) {
     86400,
     "Период проверки обновлений, секунды",
   );
-  for (const provider of ["openai", "google_ai", "custom", "clodex"])
+  for (const provider of ["custom"])
     for (const key of [
       "input_usd_per_million",
       "output_usd_per_million",
@@ -360,7 +356,7 @@ function validate(config, ready = false) {
   return [...new Set(errors)];
 }
 function prepareConfig(example, current = {}) {
-  const config = merge(example, current);
+  const config = normalizeConfig(merge(example, current));
   config.telegram.targets = (config.telegram.targets || []).filter(
     (t) => !missing(t.chat_id),
   );
@@ -380,12 +376,7 @@ function saveConfig(file, config) {
     fs.copyFileSync(file, file + ".previous.bak");
     fs.chmodSync(file + ".previous.bak", 0o600);
   }
-  const temp = file + ".tmp";
-  fs.writeFileSync(temp, JSON.stringify(config, null, 2) + "\n", {
-    mode: 0o600,
-  });
-  fs.renameSync(temp, file);
-  fs.chmodSync(file, 0o600);
+  writeEnv(file, normalizeConfig(config));
 }
 module.exports = {
   merge,

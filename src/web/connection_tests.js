@@ -1,5 +1,5 @@
 const axios = require("axios");
-const LlmClient = require("../services/clodex_client");
+const LlmClient = require("../services/llm_client");
 const { resolveLlm } = require("../services/llm_config");
 
 async function testTelegram(token) {
@@ -20,10 +20,7 @@ async function testTelegram(token) {
 }
 
 async function testLlm(config) {
-  const selected =
-    { google: "google_ai", gemini: "google_ai", chatgpt: "openai" }[
-      config.ai?.provider
-    ] || config.ai?.provider;
+  const selected = "custom";
   const llm = { ...resolveLlm(config), max_output_tokens: 128 };
   const client = new LlmClient(llm);
   const result = await client.chat([

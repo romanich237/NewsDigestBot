@@ -24,8 +24,8 @@ const SECTIONS = [
   [
     "ai",
     "Искусственный интеллект",
-    "Выбери один провайдер и заполни его ключ и модель. Остальные подключения можно оставить незаполненными. Для своего сервера выбери «Свой API» и введи Base URL.",
-    ["ai", "openai", "google_ai", "clodex", "custom"],
+    "Укажи URL, ключ и название модели своего API.",
+    ["ai", "custom"],
   ],
   [
     "news",
@@ -121,23 +121,11 @@ const META = {
   ],
   provider: [
     "Провайдер ИИ",
-    "OpenAI и Google используют официальные API. CLODEX — отдельный сервис. «Свой API» подходит для OpenAI-совместимых сервисов и локальных серверов.",
+    "Подключение к любому OpenAI-совместимому API.",
   ],
   format: [
     "Формат ИИ-постов",
     "Rich HTML поддерживает таблицы, заголовки и раскрываемые блоки. Обычный HTML подходит для простых сообщений; таблицы оформляются текстом.",
-  ],
-  openai: [
-    "OpenAI",
-    "Нужен API-ключ платформы OpenAI и точный идентификатор доступной модели.",
-  ],
-  google_ai: [
-    "Google Gemini",
-    "Ключ создаётся в Google AI Studio. Вызовы идут через нативный API Gemini.",
-  ],
-  clodex: [
-    "CLODEX",
-    "Введи ключ, Base URL и модель, доступные у этого сервиса.",
   ],
   custom: [
     "Своё подключение",
@@ -346,11 +334,11 @@ const META = {
   ],
   usd_per_million_tokens: [
     "Цена миллиона токенов, USD",
-    "Общая ставка CLODEX, если не заданы разные цены входа и выхода.",
+    "Общая ставка, если не заданы разные цены входа и выхода.",
   ],
   input_usd_per_million: [
     "Вход: USD за миллион токенов",
-    "Цена отправленных модели данных. Оставь незаданным для встроенной цены известной модели.",
+    "Цена отправленных модели данных. Укажи цену своего API.",
   ],
   output_usd_per_million: [
     "Выход: USD за миллион токенов",
@@ -412,9 +400,6 @@ const META = {
 };
 const ENUMS = {
   "ai.provider": [
-    ["openai", "OpenAI"],
-    ["google", "Google Gemini"],
-    ["clodex", "CLODEX"],
     ["custom", "Свой API"],
   ],
   "ai.format": [
@@ -672,13 +657,11 @@ function renderField(key, value, parts, parent) {
     input = node("select", { id });
     for (const [v, label] of choices)
       input.append(node("option", { value: v }, label));
-    input.value =
-      { google_ai: "google", gemini: "google", chatgpt: "openai" }[value] ||
-      value;
+    input.value = value;
     input.onchange = () => {
       setValue(parts, input.value);
       if (full === "ai.provider") {
-        const provider = input.value === "google" ? "google_ai" : input.value;
+        const provider = "custom";
         config[provider].enabled = true;
         show(current);
       }
@@ -834,9 +817,7 @@ function show(name) {
     name === "ai"
       ? [
           "ai",
-          { google: "google_ai", gemini: "google_ai", chatgpt: "openai" }[
-            config.ai.provider
-          ] || config.ai.provider,
+          "custom",
         ]
       : section[3];
   for (const key of keys)
@@ -879,7 +860,7 @@ async function loadConfig() {
   revision = data.revision;
   markDirty(false);
   config.monitoring ??= {};
-  for (const name of ["openai", "google_ai", "custom"])
+  for (const name of ["custom"])
     config.monitoring[name] ??= {
       input_usd_per_million: null,
       output_usd_per_million: null,
@@ -1043,9 +1024,7 @@ function renderRoute() {
       (k) => feeds[k]?.enabled,
     ).length,
     provider =
-      { google: "google_ai", gemini: "google_ai", chatgpt: "openai" }[
-        config.ai?.provider
-      ] || config.ai?.provider,
+      "custom",
     model = config[provider]?.model;
   const steps = [
     ["news", "Источники", `${rss} RSS · ${custom + apis} API / источников`],

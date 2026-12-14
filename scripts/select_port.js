@@ -1,5 +1,5 @@
 const net=require('net');
-const fs=require('fs');
+const {readConfig,writeEnv}=require('../src/services/env_config');
 async function freePort(host='127.0.0.1') {
   return new Promise((resolve,reject)=>{
     const server=net.createServer();server.once('error',reject);
@@ -7,10 +7,10 @@ async function freePort(host='127.0.0.1') {
   });
 }
 async function selectPort(file) {
-  const config=JSON.parse(fs.readFileSync(file,'utf8'));
+  const config=readConfig(file);
   if(config.web?.enabled&&config.web.random_port!==false) {
     config.web.port=await freePort(config.web.host||'127.0.0.1');
-    const temp=file+'.tmp';fs.writeFileSync(temp,JSON.stringify(config,null,2)+'\n',{mode:0o600});fs.renameSync(temp,file);fs.chmodSync(file,0o600);
+    writeEnv(file,config);
   }
   return config.web?.port;
 }
