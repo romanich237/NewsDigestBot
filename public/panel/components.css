@@ -317,3 +317,31 @@
     padding-bottom: calc(224px + env(safe-area-inset-bottom));
   }
 }
+
+.setup-notice { border: 1px solid #a0b9aa; background: var(--soft); padding: 20px; border-radius: 12px; margin-bottom: 24px; }
+.setup-notice h2 { margin: 6px 0; }
+.setup-actions { display: flex; gap: 10px; }
+.initial-setup .savebar > .actions { display: none; }
+.initial-setup .savebar > div:first-child p { display:none; }
+.initial-setup .savebar > div:first-child strong { display:none; }
+.initial-setup .setup-actions { margin-left:auto; }
+@media (max-width:760px) {
+  .login { min-height:100dvh; grid-template-rows:auto 1fr; }
+  .login-intro { padding:20px 18px; gap:16px; }
+  .login-intro h1 { font-size:28px; }
+  .login-access { padding:24px 18px; align-items:flex-start; }
+  .login-access input { font-size:16px; min-height:48px; }
+  .login-access button, .sidebar-footer > button { min-height:44px; }
+  .sidebar { min-height:64px; }
+  .sidebar-footer { top:10px; }
+  .topbar { min-height:60px; }
+  .field-copy label { font-size:15px; }
+  .help { font-size:13px; }
+  .field-control select, .field-control input, .field-control textarea { max-width:100%; }
+  .setup-notice { padding:16px; }
+  .initial-setup .setup-actions { display:flex; width:100%; margin:0; }
+  .setup-actions button { flex:1; min-height:48px; font-size:14px; }
+  .initial-setup .content { padding-bottom:calc(100px + env(safe-area-inset-bottom)); }
+  .page-heading > div { min-width:0; overflow-wrap:anywhere; }
+  .savebar .actions button { white-space:normal; line-height:1.3; }
+}

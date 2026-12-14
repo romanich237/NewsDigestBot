@@ -19,6 +19,7 @@ const {
 } = require("./security");
 
 const STATIC_FILES = {
+  "/favicon.svg": ["favicon.svg", "image/svg+xml"],
   "/": ["index.html", "text/html; charset=utf-8"],
   "/panel.js": ["panel.js", "text/javascript; charset=utf-8"],
   "/panel-fields.js": ["panel-fields.js", "text/javascript; charset=utf-8"],
@@ -157,7 +158,18 @@ function createWebServer(context) {
         const errors = validate(next, data.activate === true);
         if (errors.length)
           return send(400, { error: "Проверь поля настроек", errors });
+        if (data.activate === true && config.setup?.completed !== true) {
+          rateLimitTest(tests, token);
+          await testTelegram(next.telegram.bot_token);
+          await testLlm(next, "custom");
+        }
+        const previousPassword = session.password;
+        const oldPanelPassword = config.web.password;
+        const initialSetup = config.setup?.completed !== true;
         const result = await apply(next);
+        const fingerprint = digest(JSON.stringify([config.web.password,config.web.telegram_2fa,config.telegram.allowed_user_ids,config.telegram.bot_token])).toString("hex");
+        const reauth = fingerprint !== previousPassword;
+        if (reauth && initialSetup && !config.web.telegram_2fa && config.web.password === oldPanelPassword) session.password = fingerprint;
         const message =
           data.activate === true
             ? "Настройки сохранены и применены."
@@ -167,6 +179,7 @@ function createWebServer(context) {
         return send(200, {
           ok: true,
           status: result,
+          reauth: reauth && session.password !== fingerprint,
           message,
           revision: revision(),
         });
@@ -183,8 +196,10 @@ function createWebServer(context) {
         const next = merge(config, preserveSecrets(config, data.config || {}));
         return send(200, await testLlm(next, data.provider || "custom"));
       }
-      if (url.pathname === "/api/run" && req.method === "POST")
+      if (url.pathname === "/api/run" && req.method === "POST") {
+        if (config.setup?.completed !== true) return send(403, {error:"Сначала заверши первоначальную настройку"});
         return send(200, { ok: true, sent: await runNow() });
+      }
       if (url.pathname === "/api/state" && req.method === "GET") {
         let updates = {};
         try {

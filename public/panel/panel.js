@@ -5,6 +5,7 @@ let config = {},
   csrf = "",
   revision = "",
   current = "overview",
+  setupRequired = false,
   sequence = 0,
   dirty = false,
   autoSaveTimer,
@@ -529,7 +530,7 @@ function markDirty(value = true) {
   document.querySelector(".savebar").classList.toggle("dirty", value);
   if (value) {
     clearTimeout(autoSaveTimer);
-    autoSaveTimer = setTimeout(() => save(), 1200);
+    if (!setupRequired) autoSaveTimer = setTimeout(() => save(), 1200);
   }
 }
 function setValue(parts, value) {
@@ -816,8 +817,26 @@ function jsonInput(value, parts, parent) {
   };
   parent.append(area);
 }
+const setupSteps = ["telegram", "ai", "news"];
+function setSetupMode(required) {
+  setupRequired = required;
+  document.body.classList.toggle("initial-setup", required);
+  $("setupNotice").hidden = !required;
+  $("setupControls").hidden = !required;
+  for (const button of $("navigation").children) button.hidden = required && !setupSteps.includes(button.dataset.section);
+  for (const option of $("mobileNavigation").options) option.disabled = required && !setupSteps.includes(option.value);
+  $("activate").hidden = required;
+  $("saveDraft").hidden = required;
+}
 function show(name) {
+  if (setupRequired && !setupSteps.includes(name)) name = "telegram";
   current = name;
+  const step = setupSteps.indexOf(name);
+  if (setupRequired) {
+    $("setupProgress").textContent = "Шаг " + (step + 1) + " из " + setupSteps.length;
+    $("setupBack").hidden = step === 0;
+    $("setupNext").textContent = step === setupSteps.length - 1 ? "Проверить и запустить" : "Продолжить";
+  }
   $("mobileNavigation").value = name;
   $("pageName").textContent = SECTIONS.find((s) => s[0] === name)[1];
   for (const b of $("navigation").children) {
@@ -892,7 +911,8 @@ async function loadConfig() {
     };
   $("login").hidden = true;
   $("app").hidden = false;
-  show(data.status.setup ? "telegram" : current);
+  setSetupMode(data.status.setup === true);
+  show(setupRequired ? (setupSteps.includes(current) ? current : "telegram") : current);
   await refresh();
 }
 async function refresh() {
@@ -925,7 +945,7 @@ async function refresh() {
           : "Ещё не проверено";
     $("report").textContent = s.report;
     $("runNow").disabled = !s.ready || s.busy;
-    renderRoute();
+    if (!setupRequired) renderRoute();
   } catch (e) {
     if (!$("app").hidden) message(e.message, true);
   }
@@ -944,7 +964,7 @@ async function save(activate) {
     if (!input.reportValidity()) return;
   saveInFlight = true;
   const generation = editGeneration;
-  const buttons = [$("activate"), $("saveDraft")];
+  const buttons = [$("activate"), $("saveDraft"), $("setupNext"), $("setupBack")];
   buttons.forEach((b) => (b.disabled = true));
   try {
     const payload = { config, revision };
@@ -953,8 +973,10 @@ async function save(activate) {
     revision = result.revision || revision;
     if (generation === editGeneration) markDirty(false);
     if (typeof activate === "boolean") {
+      if (result.reauth) { location.reload(); return; }
       message(result.message);
       await loadConfig();
+      if (!setupRequired) show("overview");
     }
   } catch (e) {
     $("saveStatus").textContent = "Не удалось сохранить";
@@ -1029,6 +1051,16 @@ $("logout").onclick = async () => {
   } finally {
     location.reload();
   }
+};
+$("setupBack").onclick = () => show(setupSteps[Math.max(0, setupSteps.indexOf(current)-1)]);
+$("setupNext").onclick = async () => {
+  const index = setupSteps.indexOf(current);
+  if (index < setupSteps.length - 1) {
+    show(setupSteps[index + 1]);
+    window.scrollTo(0, 0);
+    return;
+  }
+  await save(true);
 };
 $("activate").onclick = () => save(true);
 $("saveDraft").onclick = () => save();

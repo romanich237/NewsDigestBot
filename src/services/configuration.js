@@ -400,6 +400,11 @@ function validate(config, ready = false) {
         "У пользовательского источника должен быть HTTP(S)-адрес",
       );
   if (ready) {
+    const sources = config.news_sources;
+    const hasSources = (sources.rss_feeds || []).length > 0 ||
+      (sources.custom || []).some(x => x.enabled !== false) ||
+      ["newsapi","gnews","mediastack","telegram","reddit","mastodon","mastodon_api","google_news"].some(key => sources[key]?.enabled === true);
+    fail(hasSources, "Добавь хотя бы один источник новостей");
     for (const key of ["newsapi", "gnews", "mediastack"])
       if (config.news_sources[key]?.enabled)
         fail(
