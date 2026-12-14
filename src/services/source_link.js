@@ -11,10 +11,24 @@ function removeAttribution(text, source) {
   }
   return value.trim();
 }
-function cleanBody(html, source, url) {
+function isTelegramUrl(value) {
+  try {
+    const url = new URL(value);
+    return ["http:","https:"].includes(url.protocol) &&
+      ["t.me","telegram.me","telegram.dog","www.t.me","www.telegram.me","www.telegram.dog"].includes(url.hostname.toLowerCase());
+  } catch { return false; }
+}
+function isTelegramSource(item) {
+  return item?.sourceType === "telegram" || isTelegramUrl(item?.url);
+}
+function stripTelegramSourceText(text) {
+  return String(text || "").replace(/(?:https?:\/\/)?(?:www\.)?(?:t\.me|telegram\.me|telegram\.dog)\/[^\s<>"'\])]+/giu,"").replace(/[ \t]+([,.!?])/g,"$1").trim();
+}
+function cleanBody(html, source, url, hideTelegram = false) {
   const $ = cheerio.load(html, {}, false);
   $("a").each((_, el) => {
-    if ($(el).attr("href") === url) $(el).replaceWith($(el).contents());
+    const href = $(el).attr("href");
+    if (href === url || (hideTelegram && isTelegramUrl(href))) $(el).replaceWith($(el).contents());
   });
   $("p,div,footer,aside").each((_, el) => {
     if (/^\s*Источник\s*:/iu.test($(el).text()) || !removeAttribution($(el).text(),source)) $(el).remove();
@@ -23,7 +37,7 @@ function cleanBody(html, source, url) {
     for (const child of [...(el.children || [])]) {
       if (child.type === "text") {
         const raw = child.data;
-        const cleaned = removeAttribution(raw, source);
+        const cleaned = hideTelegram ? stripTelegramSourceText(removeAttribution(raw, source)) : removeAttribution(raw, source);
         if (cleaned !== raw.trim()) child.data = (raw.match(/^\s*/u)?.[0] || "") + cleaned + (raw.match(/\s*$/u)?.[0] || "");
       } else walk(child);
     }
@@ -74,4 +88,4 @@ function linkBody(html, title, url, suggested, enabled = true) {
   const body = $.html().trim().replace(/^(?:<br\s*\/?>(?:\s|\n)*)+/i,"");
   return '<b>'+linkedTitle(headline,url,suggested,enabled)+'</b>'+(body?'\n\n'+body:'');
 }
-module.exports = {removeAttribution,cleanBody,linkedTitle,linkBody};
+module.exports = {removeAttribution,cleanBody,linkedTitle,linkBody,isTelegramSource,stripTelegramSourceText};

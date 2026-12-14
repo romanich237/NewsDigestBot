@@ -6,7 +6,7 @@ const {
   sendFormatted,
   sanitizeTelegramHtml,
 } = require("../services/post_format");
-const { removeAttribution, cleanBody, linkedTitle, linkBody } = require("../services/source_link");
+const { removeAttribution, cleanBody, linkedTitle, linkBody, isTelegramSource, stripTelegramSourceText } = require("../services/source_link");
 const { premiumHtml, iconButton } = require("./premium_icons");
 const { emojiHtml } = require("../services/telegram_entities");
 const { Telegraf, Markup } = require("telegraf");
@@ -65,12 +65,17 @@ class TelegramSender {
   formatNews(entry) {
     const source = entry.item.source;
     const url = entry.item.url;
-    const title = removeAttribution(entry.title || entry.item.title, source);
-    const summary = removeAttribution(entry.summary || entry.item.description || "", source);
-    const showSource = this.digestCfg.show_source !== false;
+    const telegramSource = isTelegramSource(entry.item);
+    const cleanText = value => {
+      const text = removeAttribution(value, source);
+      return telegramSource ? stripTelegramSourceText(text) : text;
+    };
+    const title = cleanText(entry.title || entry.item.title);
+    const summary = cleanText(entry.summary || entry.item.description || "");
+    const showSource = this.digestCfg.show_source !== false && !telegramSource;
     const raw = bodyFor(entry, this.config);
     if (raw) {
-      const cleaned = cleanBody(raw, source, url);
+      const cleaned = cleanBody(raw, source, url, telegramSource);
       if (visibleLength(cleaned.trim()) > 0) return linkBody(cleaned, title, url, entry.source_anchor, showSource);
     }
     const heading = "<b>" + linkedTitle(title, url, entry.source_anchor, showSource) + "</b>";
