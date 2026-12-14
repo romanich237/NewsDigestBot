@@ -9,6 +9,8 @@ module.exports = () => ({
     "max_post_chars": 4096
   },
   "news_sources": {
+    "hacker_news": {"enabled":false,"feed":"topstories","limit":20,"min_score":10},
+    "currents": {"enabled":false,"api_key":"","language":"ru","page_size":20},
     "rss_feeds": [
       "https://rssexport.rbc.ru/rbcnews/news/30/full.rss",
       "https://habr.com/ru/rss/all/all/?fl=ru",
@@ -150,6 +152,7 @@ module.exports = () => ({
       "usd_rub": 90
     },
     "free_limits": {
+      "currents":{"requests":250,"period":"day","url":"https://currentsapi.services/en/docs/","note":"250 запросов в сутки. Локальный учёт по UTC."},
       "newsapi": {
         "requests": 100,
         "period": "day",

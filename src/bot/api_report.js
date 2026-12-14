@@ -1,5 +1,5 @@
 const { escapeHtml } = require("../utils");
-const names = {custom:"Свой API",openai:"ChatGPT (OpenAI)",gemini:"Google Gemini",backup_ai:"Резервная модель ИИ",newsapi:"NewsAPI",gnews:"GNews",mediastack:"Mediastack",telegram:"Telegram",rss:"RSS-ленты",reddit:"Reddit",mastodon:"Mastodon",mastodon_api:"Mastodon API",google_news:"Google Новости",unsplash:"Unsplash",vk:"ВКонтакте"};
+const names = {hacker_news:"Hacker News",currents:"Currents API",custom:"Свой API",openai:"ChatGPT (OpenAI)",gemini:"Google Gemini",backup_ai:"Резервная модель ИИ",newsapi:"NewsAPI",gnews:"GNews",mediastack:"Mediastack",telegram:"Telegram",rss:"RSS-ленты",reddit:"Reddit",mastodon:"Mastodon",mastodon_api:"Mastodon API",google_news:"Google Новости",unsplash:"Unsplash",vk:"ВКонтакте"};
 const name = service => names[service] || service;
 const number = value => Number(value || 0).toLocaleString("ru-RU");
 const money = value => Number(value || 0).toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:8});

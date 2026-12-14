@@ -337,7 +337,10 @@ class NewsFetcher {
       this.fetchSocial("mastodon"),
       this.fetchSocial("google_news"),
     ]);
-    const primary=[...rss,...api,...custom,...telegram,...reddit,...mastodon,...googleNews];
+    const extraSources=require("./extra_news_sources");
+    const safe=async name=>{try{return (await extraSources[name](this.config,this.tracker)).filter(item=>this.isAllowed(item));}catch(error){console.warn("[NEWS SOURCE]",name,error.response?.status||"ошибка подключения");return [];}};
+    const [hn,cu]=await Promise.all([safe("hackerNews"),safe("currents")]);
+    const primary=[...rss,...api,...custom,...telegram,...reddit,...mastodon,...googleNews,...hn,...cu];
     const cfgApi=this.config.news_sources.mastodon_api;
     const cutoff=Date.now()-(this.config.digest.lookback_hours||48)*3600000;
     const extra=cfgApi?.enabled && (!cfgApi.fallback_only || primary.filter(x=>Date.parse(x.publishedAt)>=cutoff).length<this.config.digest.items_count) ? await this.fetchMastodonApi() : [];

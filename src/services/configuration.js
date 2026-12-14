@@ -346,6 +346,20 @@ function validate(config, ready = false) {
     if (cfg.base_url && !http(cfg.base_url))
       errors.push(`${key}: неверный Base URL`);
   }
+  const hn=config.news_sources.hacker_news;
+  const cu=config.news_sources.currents;
+  if(hn) {
+    fail(typeof hn.enabled==="boolean","Hacker News: включение");
+    fail(["topstories","newstories","beststories"].includes(hn.feed),"Hacker News: выбери ленту");
+    fail(Number.isInteger(hn.limit)&&hn.limit>=1&&hn.limit<=50,"Hacker News: от 1 до 50 материалов");
+    fail(Number.isInteger(hn.min_score)&&hn.min_score>=0&&hn.min_score<=10000,"Hacker News: минимальный рейтинг от 0 до 10000");
+  }
+  if(cu) {
+    fail(typeof cu.enabled==="boolean","Currents API: включение");
+    fail(Number.isInteger(cu.page_size)&&cu.page_size>=1&&cu.page_size<=50,"Currents API: от 1 до 50 материалов");
+    fail(/^[a-z]{2}$/i.test(cu.language||""),"Currents API: язык из двух букв");
+    if(cu.enabled) fail(!missing(cu.api_key),"Currents API: введи ключ");
+  }
   const selected = config.ai.provider;
   fail(
     ["custom","openai","gemini"].includes(selected),
@@ -404,7 +418,7 @@ function validate(config, ready = false) {
     const sources = config.news_sources;
     const hasSources = (sources.rss_feeds || []).length > 0 ||
       (sources.custom || []).some(x => x.enabled !== false) ||
-      ["newsapi","gnews","mediastack","telegram","reddit","mastodon","mastodon_api","google_news"].some(key => sources[key]?.enabled === true);
+      ["newsapi","gnews","mediastack","telegram","reddit","mastodon","mastodon_api","google_news","hacker_news","currents"].some(key => sources[key]?.enabled === true);
     fail(hasSources || (["openai","gemini"].includes(selected) && config.ai.web_search !== false), "Добавь хотя бы один источник новостей");
     for (const key of ["newsapi", "gnews", "mediastack"])
       if (config.news_sources[key]?.enabled)

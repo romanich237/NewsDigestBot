@@ -567,6 +567,12 @@ function renderField(key, value, parts, parent) {
   if (parts[0] === "news_sources" && key === "language") meta = ["Язык новостей","Выбери язык материалов. Код сохраняется автоматически."];
   if (parts[0] === "news_sources" && key === "country") meta = ["Страна","Выбери страну, по которой искать новости. Доступность зависит от источника."];
   if (parts[0] === "news_sources" && key === "page_size") meta = ["Новостей за запрос","Выбери готовое количество или введи своё. Ограничения зависят от тарифа источника."];
+  if(full==="news_sources.hacker_news") meta=["Hacker News","IT, программирование, ИИ и стартапы. API-ключ не нужен."];
+  if(full==="news_sources.currents") meta=["Currents API","Новости через API-ключ. Не более 250 запросов в сутки."];
+  if(full==="monitoring.free_limits.currents") meta=["Currents API","Локальная суточная квота."];
+  if(full==="news_sources.hacker_news.feed") meta=["Лента","Выбери тип новостей."];
+  if(full==="news_sources.hacker_news.min_score") meta=["Минимальный рейтинг","Отсеивание материалов по числу голосов."];
+  if(full==="news_sources.hacker_news.limit") meta=["Размер выборки","Число проверяемых материалов, от 1 до 50."];
   if (full === "news_sources.telegram") meta = ["Telegram-каналы", "Сбор данных с публичных веб-страниц t.me/s без аккаунта и API-ключа."];
   if (key === "type" && parts[0] === "news_sources")
     meta = [
@@ -674,7 +680,8 @@ function renderField(key, value, parts, parent) {
   copy.append(node("label", { for: id }, meta[0]));
   let input;
   let choices = ENUMS[full];
-  const localeField = parts[0] === "news_sources" && ["language","country"].includes(key) && ["newsapi","gnews","mediastack","google_news"].includes(parts[1]);
+  if(full==="news_sources.hacker_news.feed") choices=[["topstories","Популярные"],["newstories","Новые"],["beststories","Лучшие"]];
+  const localeField = parts[0] === "news_sources" && ["language","country"].includes(key) && ["newsapi","gnews","mediastack","google_news","currents"].includes(parts[1]);
   if (localeField) {
     choices = window.PanelFields.localeChoices(parts[1],key);
     if (key === "country" && parts[1] === "gnews") choices.unshift(["","Все страны"]);
@@ -826,9 +833,9 @@ function renderField(key, value, parts, parent) {
     control.append(toggle);
   } else if (key === "page_size" && parts[0] === "news_sources") {
     const presets = node("div",{class:"sample-presets"});
-    const values = parts[1] === "gnews" ? [5,10,20,50,100] : [10,20,30,50,100];
+    const values = parts[1]==="currents"?[5,10,20,30,50]:parts[1] === "gnews" ? [5,10,20,50,100] : [10,20,30,50,100];
     input.min="1";
-    input.max="100";
+    input.max=parts[1]==="currents"?"50":"100";
     input.step="1";
     const sync = () => {
       for(const button of presets.children) {
@@ -897,7 +904,7 @@ const basicFields = {
   openai:["api_key","model"],gemini:["api_key","model"],ai:["provider","web_search","format"],
   digest:["mode","items_count","russia_focused","international","keywords","exclude_keywords"],
   schedule:["interval_min_minutes","interval_max_minutes","post_interval_min_minutes","post_interval_max_minutes","timezone"],
-  news_sources:["rss_feeds","telegram"],
+  news_sources:["rss_feeds","telegram","hacker_news","currents"],
   web:["password","login_notifications","telegram_2fa"],
   images:["enabled","provider","access_key"]
 };
@@ -1311,7 +1318,7 @@ function renderRoute() {
     rss = feeds.rss_feeds?.length || 0,
     tg = feeds.telegram?.enabled ? feeds.telegram.channels?.length || 0 : 0,
     custom = (feeds.custom || []).filter((x) => x.enabled !== false).length,
-    apis = ["newsapi", "gnews", "mediastack", "reddit", "mastodon", "google_news"].filter(
+    apis = ["newsapi", "gnews", "mediastack", "reddit", "mastodon", "google_news","hacker_news","currents"].filter(
       (k) => feeds[k]?.enabled,
     ).length,
     provider =

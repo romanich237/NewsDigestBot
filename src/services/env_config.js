@@ -16,7 +16,7 @@ function normalizeConfig(config) {
   }
   if (config.monitoring) {
     for (const key of Object.keys(config.monitoring)) if (!["currency", "custom", "openai", "gemini", "backup_ai", "daily_ai_usd", "monthly_ai_usd", "free_limits"].includes(key)) delete config.monitoring[key];
-    if (config.monitoring.free_limits) for (const key of Object.keys(config.monitoring.free_limits)) if (!["newsapi", "gnews", "mediastack", "custom"].includes(key)) delete config.monitoring.free_limits[key];
+    if (config.monitoring.free_limits) for (const key of Object.keys(config.monitoring.free_limits)) if (!["newsapi", "gnews", "mediastack", "currents", "custom"].includes(key)) delete config.monitoring.free_limits[key];
   }
   return config;
 }

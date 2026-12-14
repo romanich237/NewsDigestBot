@@ -278,3 +278,7 @@ Telegram — `TELEGRAM__MAX_POST_CHARS` (100–4096), ВКонтакте — `PU
 ### Готовые модели ИИ
 
 `AI__PROVIDER` — custom, openai или gemini. Для официальных API укажи `OPENAI__API_KEY` / `GEMINI__API_KEY` и соответствующий `MODEL`. `AI__WEB_SEARCH` включает дополнительный поиск при недостатке новостей. Поиск может иметь отдельную плату; при включённом бюджете он отключается. Принимаются только ссылки из метаданных поискового инструмента.
+
+### Hacker News и Currents API
+
+`NEWS_SOURCES__HACKER_NEWS__ENABLED` включает Hacker News, ключ не нужен. `NEWS_SOURCES__CURRENTS__ENABLED` и `NEWS_SOURCES__CURRENTS__API_KEY` подключают Currents API. Максимум 250 локальных запросов в сутки (UTC), включая попытки с ошибкой.
