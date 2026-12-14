@@ -70,8 +70,18 @@ class AutoUpdater {
     // Let systemd finish its startup checks before allowing updates.
     this.retry = setTimeout(() => this.launch(), this.settings.intervalSeconds * 1000);
   }
+  requestNow() {
+    if (this.stopped || !this.settings.enabled || !this.settings.autoInstall) return false;
+    if (this.child) {
+      writeJson(path.join(this.dir, "wake.json"), {requestedAt:Date.now()});
+    } else {
+      clearTimeout(this.retry);
+      this.launch();
+    }
+    return true;
+  }
   launch() {
-    if (this.stopped) return;
+    if (this.stopped || this.child) return;
     this.child = spawn(process.execPath, [path.join(this.root, 'src/updater.js')], {
       cwd: this.root, stdio: 'inherit', env: { ...process.env,
         NEWS_UPDATER_CAN_RESTART: process.env.pm_id !== undefined || process.env.INVOCATION_ID ? '1' : '0' }

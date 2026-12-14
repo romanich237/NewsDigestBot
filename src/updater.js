@@ -217,7 +217,15 @@ async function main() {
         if (process.argv.includes('--check')) process.exitCode = 1;
       }
       if (process.argv.includes('--check')) return;
-      await delay(settings.intervalSeconds * 1000);
+      const deadline = Date.now() + settings.intervalSeconds * 1000;
+      const wake = path.join(dir, "wake.json");
+      while (Date.now() < deadline) {
+        if (fs.existsSync(wake)) {
+          removeFile(wake);
+          break;
+        }
+        await delay(Math.min(500, Math.max(0, deadline - Date.now())));
+      }
     } while (true);
   } finally { cleanup(); }
 }

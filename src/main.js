@@ -286,6 +286,7 @@ async function main() {
       notifyLogin: async message => { if(!telegram)return; for(const id of config.telegram.allowed_user_ids.slice(0,20))await telegram.bot.telegram.sendMessage(id,message).catch(()=>{}); },
       botUsername: async () => { if (!ready || !telegram) throw new Error('Telegram-бот недоступен'); return (telegram.bot.botInfo || await telegram.bot.telegram.getMe()).username; },
       apply: applyConfig,
+      requestUpdate: () => updater?.requestNow() || false,
       status,
       report,
       runNow: async () => {

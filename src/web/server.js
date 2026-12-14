@@ -269,7 +269,9 @@ function createWebServer(context) {
         updateCheck = check(root, updateSettings(config), true);
         try {
           await updateCheck;
-          return send(200, readJson(path.join(root, ".updates/status.json"), {}));
+          const result = readJson(path.join(root, ".updates/status.json"), {});
+          const installing = !!result.updateAvailable && !!context.requestUpdate?.();
+          return send(200, {...result, installing});
         } finally { updateCheck = null; }
       }
       if (url.pathname === "/api/state" && req.method === "GET") {
