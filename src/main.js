@@ -7,6 +7,7 @@ recoverUpdate(ROOT);
 const cron = require("node-cron");
 const { jaccard } = require("./utils");
 const AppDatabase = require("./database/db");
+const { SocialPublisher } = require("./services/social_publisher");
 const ApiTracker = require("./services/api_tracker");
 const NewsFetcher = require("./services/news_fetcher");
 const LlmClient = require("./services/llm_client");
@@ -108,10 +109,14 @@ async function main() {
       throw new Error("Выпуск уже готовится. Дождись завершения.");
     activeRuns++;
     try {
+      const social = new SocialPublisher(db,config);
+      await social.drain(()=>paused||shutting);
       const all = await fetcher.fetchAll();
       const fresh=db.filterUnpublished(all,config.digest.dedup_similarity||0.86,jaccard,config.digest.memory_days||30);
       const items = await generator.generate(await fetcher.enrichArticles(fresh));
       if (!items.length) throw new Error("Новых подходящих новостей нет.");
+      social.enqueue(items);
+      await social.drain(()=>paused||shutting);
       let sent = 0;
       await telegram.sendDigest(items, chatId, published => {
         sent++;

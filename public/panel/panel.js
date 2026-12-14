@@ -15,6 +15,7 @@ let config = {},
 const invalidJSON = new Set();
 const SECTIONS = [
   ["overview", "Обзор", "Состояние и публикации", []],
+  ["publication","Социальные сети","Дополнительные площадки для публикации. Telegram остаётся основным ботом.",["publication"]],
   [
     "telegram",
     "Telegram",
@@ -71,6 +72,13 @@ const SECTIONS = [
   ],
 ];
 const META = {
+  auto_hashtags:["Автоматические хэштеги","Добавлять ключевые слова заголовка в конце поста Mastodon"],
+  hashtag_count:["Количество хэштегов","От 1 до 5"],
+  vk:["ВКонтакте","Токен с правом wall.post и положительный ID сообщества"],
+  mastodon:["Mastodon","Адрес любого совместимого сервера и токен с правом write:statuses"],
+  group_id:["ID сообщества","Числовой ID без минуса"],
+  visibility:["Видимость","public, unlisted или private"],
+  max_chars:["Лимит символов","Укажи лимит площадки"],
   mastodon_api:["Mastodon API","Личная лента, список, хэштег или публичная лента"],
   timeline:["Тип ленты","home, list, tag, public или local"],
   list_id:["ID списка","Числовой ID списка Mastodon"],

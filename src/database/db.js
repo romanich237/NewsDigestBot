@@ -50,6 +50,12 @@ class AppDatabase {
         min REAL NOT NULL,
         max REAL NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS social_outbox (
+        id TEXT PRIMARY KEY, dedup_key TEXT UNIQUE NOT NULL, target TEXT NOT NULL,
+        body TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
+        next_at INTEGER NOT NULL DEFAULT 0, sent_at INTEGER
+      );
+      CREATE INDEX IF NOT EXISTS idx_social_pending ON social_outbox(target,sent_at,next_at);
       CREATE TABLE IF NOT EXISTS bot_events (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         event_type TEXT NOT NULL,
@@ -62,6 +68,18 @@ class AppDatabase {
     `);
   }
 
+  enqueueSocial(row) {
+    this.db.prepare("INSERT OR IGNORE INTO social_outbox(id,dedup_key,target,body) VALUES(?,?,?,?)").run(row.id,row.key,row.target,row.body);
+  }
+  pendingSocial(target) {
+    return this.db.prepare("SELECT * FROM social_outbox WHERE target=? AND sent_at IS NULL AND next_at<=? ORDER BY rowid LIMIT 20").all(target,Date.now());
+  }
+  finishSocial(id) {
+    this.db.prepare("UPDATE social_outbox SET sent_at=?,body='' WHERE id=?").run(Date.now(),id);
+  }
+  retrySocial(id,next) {
+    this.db.prepare("UPDATE social_outbox SET attempts=attempts+1,next_at=? WHERE id=?").run(next,id);
+  }
   getArticle(url) { return this.cacheGet.get(url,Date.now())?.text; }
   cacheArticles(rows) {
     this.db.transaction(items => { for(const r of items) this.cachePut.run(r.url,r.text,Date.now()+r.ttl); })(rows);

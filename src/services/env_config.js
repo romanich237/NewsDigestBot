@@ -4,7 +4,7 @@ const { parseEnv } = require("util");
 
 function normalizeConfig(config) {
   config.ai = { ...config.ai, provider: "custom" };
-  const sections = new Set(["telegram", "news_sources", "digest", "images", "network", "schedule", "monitoring", "web", "ai", "updates", "custom", "backup_ai", "setup"]);
+  const sections = new Set(["telegram", "news_sources", "digest", "images", "network", "schedule", "monitoring", "web", "ai", "updates", "custom", "backup_ai", "publication", "setup"]);
   for (const key of Object.keys(config).filter(key => !sections.has(key))) {
     delete config[key];
     if (config.monitoring) {
