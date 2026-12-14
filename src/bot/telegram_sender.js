@@ -5,6 +5,7 @@ const {
   sendFormatted,
   sanitizeTelegramHtml,
 } = require("../services/post_format");
+const { removeAttribution, cleanBody, linkedTitle, linkBody } = require("../services/source_link");
 const { premiumHtml, iconButton } = require("./premium_icons");
 const { emojiHtml } = require("../services/telegram_entities");
 const { Telegraf, Markup } = require("telegraf");
@@ -57,59 +58,34 @@ class TelegramSender {
   footer() {
     return sanitizeTelegramHtml(this.cfg.footer_text || "", 800);
   }
+  formatNews(entry) {
+    const source = entry.item.source;
+    const url = entry.item.url;
+    const title = removeAttribution(entry.title || entry.item.title, source);
+    const summary = removeAttribution(entry.summary || entry.item.description || "", source);
+    const showSource = this.digestCfg.show_source !== false;
+    const raw = bodyFor(entry, this.config);
+    if (raw) {
+      const cleaned = cleanBody(raw, source, url);
+      if (cleaned) return linkBody(cleaned, title, url, entry.source_anchor, showSource);
+    }
+    const heading = "<b>" + linkedTitle(title, url, entry.source_anchor, showSource) + "</b>";
+    return [heading, summary !== title ? escapeHtml(summary) : ""].filter(Boolean).join("\n\n");
+  }
   formatDigest(items) {
-    const lines = ["<b>📰 NewsDigestBot — дайджест</b>", ""];
-    const inline = this.digestCfg.inline_url === true;
-    items.forEach((e, i) => {
-      const body = bodyFor(e, this.config);
-      if (body) {
-        lines.push(body);
-        if (this.digestCfg.show_source !== false && validHttpUrl(e.item.url))
-          lines.push(
-            `<a href="${escapeHtml(e.item.url)}">${escapeHtml(e.item.source || "Источник")}</a>`,
-          );
-        lines.push("");
-        return;
-      }
-      const emoji = e.type === "international" ? "🌍" : "🇷🇺";
-      const t = escapeHtml(e.title || e.item.title);
-      const s = escapeHtml(e.summary || e.item.description || "");
-      const url = e.item.url;
-      const ok = validHttpUrl(url);
-      const link = ok && !inline ? `<a href="${escapeHtml(url)}">${t}</a>` : t;
-      lines.push(`${i + 1}. ${emoji} ${link}`);
-      if (s) lines.push(inline && ok ? `${s} ${escapeHtml(url)}` : s);
-      else if (inline && ok) lines.push(escapeHtml(url));
-      if (this.digestCfg.show_source !== false && e.item.source)
-        lines.push(`<i>Источник: ${escapeHtml(e.item.source)}</i>`);
-      lines.push("");
-    });
+    const lines = items.map(entry => this.formatNews(entry));
     const footer = this.footer();
     if (footer) lines.push(footer);
-    return lines.join("\n");
+    return lines.join("\n\n");
   }
   formatSingle(item, idx) {
-    const emoji = item.type === "international" ? "🌍" : "🇷🇺";
-    const t = escapeHtml(item.title || item.item.title);
-    const s = escapeHtml(item.summary || item.item.description || "");
-    const url = item.item.url;
-    const src = item.item.source || "Источник";
-    const srcHtml = validHttpUrl(url)
-      ? `<a href="${escapeHtml(url)}">${escapeHtml(src)}</a>`
-      : escapeHtml(src);
-    const body = bodyFor(item, this.config);
-    const lines = body ? [body] : [`${idx}. ${emoji} <b>${t}</b>`, ""];
-    if (!body && s) lines.push(s);
-    const suffix = [];
-    if (this.digestCfg.show_source !== false) suffix.push("", `Источник: ${srcHtml}`);
-    if(this.digestCfg.show_source!==false&&(this.digestCfg.merge_news||this.digestCfg.verify_sources))for(const r of item.item.related||[])if(validHttpUrl(r.url))suffix.push(`<a href="${escapeHtml(r.url)}">${escapeHtml(r.source||"Источник")}</a>`);
+    const body = this.formatNews(item);
     const footer = this.footer();
-    if (footer) suffix.push("", footer);
-    const tail = suffix.length ? "\n" + suffix.join("\n") : "";
+    const tail = footer ? "\n\n" + footer : "";
     const maximum = this.digestCfg.max_post_chars || 0;
     const budget = maximum - visibleLength(tail);
     if (maximum && budget < 1) return limitPost(tail.trim(), maximum);
-    return (maximum ? limitPost(lines.join("\n"), budget) : lines.join("\n")) + tail;
+    return (maximum ? limitPost(body,budget) : body) + tail;
   }
   async sendImage(item, chatId) {
     const image = await this.images.find(item);
