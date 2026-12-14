@@ -1,16 +1,16 @@
 :root {
   color-scheme: light;
   --bg: #fff;
-  --sidebar: #f7f8f7;
-  --surface: #fafbfa;
-  --text: #202522;
-  --secondary: #525c56;
-  --muted: #737c76;
-  --line: #e4e8e5;
-  --accent: #276046;
-  --accent-hover: #1d4c36;
-  --soft: #edf3ef;
-  --error: #a63131;
+  --sidebar: #eef2ef;
+  --surface: #f3f6f4;
+  --text: #142019;
+  --secondary: #34443b;
+  --muted: #4b5b51;
+  --line: #b8c4bc;
+  --accent: #175539;
+  --accent-hover: #103d29;
+  --soft: #dcebe1;
+  --error: #982424;
 }
 * {
   box-sizing: border-box;
@@ -54,7 +54,7 @@ button:hover {
 button.secondary {
   color: var(--text);
   background: #fff;
-  border-color: #d9dfdb;
+  border-color: #87988d;
 }
 button.secondary:hover {
   background: #f0f3f1;
@@ -109,12 +109,6 @@ p {
   font-weight: 600;
   letter-spacing: -0.4px;
 }
-.brand-mark {
-  color: var(--accent);
-  font:
-    32px/1 Georgia,
-    serif;
-}
 .sidebar {
   position: fixed;
   inset: 0 auto 0 0;
@@ -158,9 +152,9 @@ nav button:hover {
   background: #ecefed;
 }
 nav button.active {
-  background: #e6ece8;
+  background: #d1e2d7;
   color: #204e39;
-  font-weight: 500;
+  font-weight: 600;
 }
 .nav-index {
   width: 20px;
@@ -450,7 +444,7 @@ pre {
   padding: 10px 12px;
   background: #fff;
   color: var(--text);
-  border: 1px solid #d2d9d4;
+  border: 1px solid #87988d;
   border-radius: 8px;
   min-height: 40px;
   box-shadow: 0 1px 2px #20252204;
@@ -458,7 +452,7 @@ pre {
 input:focus,
 select:focus,
 textarea:focus {
-  outline: 2px solid #7d9d89;
+  outline: 2px solid #175539;
   outline-offset: 2px;
   border-color: var(--accent);
 }
@@ -522,8 +516,8 @@ select {
   height: 22px;
   min-height: 22px;
   flex-shrink: 0;
-  border: 1px solid #a7b2ab;
-  background: #b6c0b9;
+  border: 1px solid #52675a;
+  background: #65786b;
   border-radius: 12px;
   padding: 2px;
   box-shadow: none;
@@ -658,7 +652,7 @@ select {
 .login-access input {
   width: 100%;
   padding: 12px;
-  border: 1px solid #cbd3ce;
+  border: 1px solid #87988d;
   border-radius: 8px;
 }
 .login-access button {
@@ -940,3 +934,10 @@ select {
     scroll-behavior: auto !important;
   }
 }
+
+/* Readable labels, visible keyboard focus and form boundaries. */
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
+.field-copy label, .breadcrumb strong { font-weight: 600; }
+nav button.active { box-shadow: inset 3px 0 var(--accent); }
+button:disabled { opacity: 1; background: #e3e8e4; color: #526158; border-color: #9aaa9e; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }

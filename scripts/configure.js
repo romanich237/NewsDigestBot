@@ -90,67 +90,24 @@ async function configureWeb(current, ask) {
     "Автоматически настроить Nginx и SSL от Let’s Encrypt?",
     web.auto_ssl !== false,
   );
-  console.log(
-    "Выбери домен: свой домен с DNS-записью на сервер или бесплатный поддомен DuckDNS.",
-  );
-  const domainType = await choose(
-    ask,
-    "Тип домена",
-    [
-      { value: "own", label: "Свой домен" },
-      { value: "duckdns", label: "DuckDNS — name.duckdns.org" },
-    ],
-    web.duckdns?.enabled ? "duckdns" : "own",
-  );
-  if (domainType === "duckdns") {
-    const { normalizeDomain } = require("../src/services/duckdns");
-    console.log(
-      "Создай поддомен в аккаунте https://www.duckdns.org и скопируй токен аккаунта. Сам аккаунт установщик не создаёт.",
+  while (true) {
+    const raw = await ask(
+      `Домен веб-панели без https:// [${web.domain || ""}]: `,
     );
-    let domain;
-    while (true) {
-      const value = await ask(
-        `Поддомен DuckDNS [${web.duckdns?.domain || ""}]: `,
-      );
-      try {
-        domain = normalizeDomain(value || web.duckdns?.domain);
-        break;
-      } catch (error) {
-        console.log(error.message);
-      }
+    const domain = (raw === "-" ? "" : raw || web.domain || "")
+      .replace(/^https?:\/\//i, "")
+      .replace(/\/$/, "")
+      .toLowerCase();
+    if (
+      (!domain && !web.auto_ssl) ||
+      /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain)
+    ) {
+      web.domain = domain;
+      break;
     }
-    let token = web.duckdns?.token;
-    while (!token || placeholder(token))
-      token = await ask("Токен аккаунта DuckDNS (скрытый ввод): ", true);
-    web.domain = domain;
-    web.duckdns = {
-      ...web.duckdns,
-      enabled: true,
-      domain,
-      token,
-      interval_minutes: web.duckdns?.interval_minutes || 5,
-    };
-  } else {
-    web.duckdns = { ...web.duckdns, enabled: false };
-    while (true) {
-      const raw = await ask(
-        `Домен веб-панели без https:// [${web.domain || ""}]: `,
-      );
-      const domain = (raw === "-" ? "" : raw || web.domain || "")
-        .replace(/^https?:\/\//i, "")
-        .replace(/\/$/, "")
-        .toLowerCase();
-      if (
-        (!domain && !web.auto_ssl) ||
-        /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain)
-      ) {
-        web.domain = domain;
-        break;
-      }
-      console.log(
-        "Для автоматического SSL нужен домен, например bot.example.com. Его DNS должен указывать на сервер.",
-      );
-    }
+    console.log(
+      "Для автоматического SSL нужен домен, например bot.example.com. Его DNS должен указывать на сервер.",
+    );
   }
   web.random_port = await yesNo(
     "Автоматически подобрать свободный внутренний порт для Nginx?",

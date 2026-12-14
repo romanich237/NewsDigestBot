@@ -154,11 +154,6 @@ WEB_PORT="$("$NODE_BIN" -p "Number(require('$APP_DIR/src/services/env_config').r
 WEB_SSL="$("$NODE_BIN" -p "require('$APP_DIR/src/services/env_config').readConfig('$APP_DIR/.env').web?.auto_ssl === true")"
 WEB_EMAIL="$("$NODE_BIN" -p "require('$APP_DIR/src/services/env_config').readConfig('$APP_DIR/.env').web?.ssl_email || ''")"
 echo "[7/8] Проверяю настройки веб-панели и SSL…"
-DUCKDNS_ENABLED="$("$NODE_BIN" -p "require('$APP_DIR/src/services/env_config').readConfig('$APP_DIR/.env').web?.duckdns?.enabled === true")"
-if [ "$DUCKDNS_ENABLED" = true ]; then
-  echo "Обновляю DuckDNS и ожидаю привязку домена к IPv4 сервера…"
-  "$NODE_BIN" "$APP_DIR/src/services/duckdns.js" "$APP_DIR/.env"
-fi
 SSL_DONE=0
 if [ "$WEB_ENABLED" = true ] && [ "$WEB_SSL" = true ]; then
   if ! [[ "$WEB_DOMAIN" =~ ^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$ ]] || ! [[ "$WEB_PORT" =~ ^[0-9]+$ ]] || [ "$WEB_PORT" -lt 1 ] || [ "$WEB_PORT" -gt 65535 ]; then

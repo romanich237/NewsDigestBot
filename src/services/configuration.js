@@ -382,19 +382,6 @@ function validate(config, ready = false) {
     number(config.web.port, 1, 65535, "Порт панели");
     fail(!missing(config.web.password), "Задай пароль панели");
   }
-  if (config.web.duckdns?.enabled) {
-    fail(
-      /^[a-z0-9-]+\.duckdns\.org$/.test(config.web.duckdns.domain || ""),
-      "DuckDNS: укажи поддомен вида name.duckdns.org",
-    );
-    fail(!missing(config.web.duckdns.token), "DuckDNS: укажи токен аккаунта");
-    number(
-      config.web.duckdns.interval_minutes,
-      1,
-      1440,
-      "Период обновления DuckDNS, минуты",
-    );
-  }
   if (config.images.enabled)
     fail(
       !missing(config.images.access_key),

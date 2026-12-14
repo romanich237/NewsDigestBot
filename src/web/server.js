@@ -148,8 +148,6 @@ function createWebServer(context) {
           auto_ssl: config.web.auto_ssl,
           random_port: config.web.random_port,
         };
-        if (next.web.duckdns && config.web.duckdns)
-          next.web.duckdns.domain = config.web.duckdns.domain;
         next.setup = {
           completed:
             typeof data.activate === "boolean"

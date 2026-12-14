@@ -194,12 +194,6 @@ module.exports = () => ({
     "auto_ssl": true,
     "ssl_email": "",
     "random_port": true,
-    "duckdns": {
-      "enabled": false,
-      "domain": "",
-      "token": "",
-      "interval_minutes": 5
-    },
     "telegram_2fa": false,
     "login_notifications": true
   },

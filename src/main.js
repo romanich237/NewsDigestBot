@@ -21,7 +21,6 @@ const {
   validate,
   saveConfig,
 } = require("./services/configuration");
-const { startDuckDns } = require("./services/duckdns");
 const { hashPassword } = require("./web/security");
 const { readEnv, readConfig, writeEnv } = require("./services/env_config");
 const configFile = path.join(ROOT, ".env");
@@ -60,7 +59,7 @@ async function main() {
   const maintenance=setInterval(()=>{try{db.cleanup(config.digest.memory_days||30)}catch(e){console.error('[DB]',e.message)}},3600000);
   maintenance.unref();
   const twoFactor = new (require('./web/two_factor'))(config);
-  let tracker, fetcher, generator, telegram, timer, cronTask, updater, stopDns;
+  let tracker, fetcher, generator, telegram, timer, cronTask, updater;
   let activeRuns = 0,
     paused = false,
     applying = false,
@@ -211,11 +210,9 @@ async function main() {
       // Save before replacing live objects; a failed write leaves the current bot untouched.
       saveConfig(configFile, next);
       await stopBot();
-      if (stopDns) stopDns();
       updater?.stop();
       for (const key of Object.keys(config)) delete config[key];
       Object.assign(config, next);
-      stopDns = startDuckDns(config);
       await startBot();
       updater = new AutoUpdater(ROOT, config, {
         pause: (value) => {
@@ -272,7 +269,6 @@ async function main() {
     process.exitCode = 1;
     return;
   }
-  stopDns = startDuckDns(config);
   updater = new AutoUpdater(ROOT, config, {
     pause: (value) => {
       paused = value;
@@ -285,7 +281,6 @@ async function main() {
     if (shutting) return;
     shutting = true;
     updater?.stop();
-    stopDns?.();
     await stopBot();
     web?.close();
     clearInterval(maintenance);

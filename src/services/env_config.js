@@ -3,6 +3,8 @@ const path = require("path");
 const { parseEnv } = require("util");
 
 function normalizeConfig(config) {
+  // Remove obsolete DNS integration from existing configurations.
+  if (config.web && typeof config.web === "object") delete config.web.duckdns;
   config.ai = { ...config.ai, provider: "custom" };
   const sections = new Set(["telegram", "news_sources", "digest", "images", "network", "schedule", "monitoring", "web", "ai", "updates", "custom", "backup_ai", "publication", "setup"]);
   for (const key of Object.keys(config).filter(key => !sections.has(key))) {

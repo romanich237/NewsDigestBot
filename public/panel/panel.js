@@ -66,8 +66,8 @@ const SECTIONS = [
   ],
   [
     "web",
-    "Панель и DuckDNS",
-    "Пароль можно сменить здесь. Токен и период обновления DuckDNS можно изменить здесь. Подключение другого домена выполняется через установщик.",
+    "Веб-панель",
+    "Пароль можно сменить здесь. Подключение другого домена выполняется через установщик.",
     ["web"],
   ],
 ];
@@ -420,18 +420,7 @@ const META = {
     "Новый пароль панели",
     "Оставь пустым, чтобы сохранить пароль. После смены потребуется войти заново.",
   ],
-  duckdns: [
-    "DuckDNS",
-    "Поддерживает привязку поддомена duckdns.org к текущему IPv4 сервера. Сам поддомен сначала создай в своём аккаунте DuckDNS.",
-  ],
-  token: [
-    "Токен DuckDNS",
-    "Секретный токен аккаунта с duckdns.org. Он нужен для обновления IP и не показывается после сохранения.",
-  ],
-  interval_minutes: [
-    "Обновлять DNS каждые, минуты",
-    "Обычно 5 минут. Проверка выполняется на сервере независимо от генерации новостей.",
-  ],
+  token: ["Токен доступа", "Секретный ключ API площадки. Не показывается после сохранения."],
   images: [
     "Фото по ключевым словам",
     "Изображения ищутся по заголовку и описанию. Автор и Unsplash указываются при отправке.",
@@ -490,7 +479,6 @@ const LOCKED = new Set([
   "web.domain",
   "web.auto_ssl",
   "web.random_port",
-  "web.duckdns.domain",
 ]);
 const secret = (key) =>
   /^(bot_token|api[_-]?key|access_key|password|token|secret|authorization)$/i.test(
@@ -563,28 +551,6 @@ function renderField(key, value, parts, parent) {
       "Формат источника",
       "RSS — обычная новостная лента. JSON API — ответ сервера, для которого ниже задаются пути к списку новостей и его полям.",
     ];
-  if (
-    full === "web.duckdns" &&
-    !value.enabled &&
-    !String(config.web?.domain || "").endsWith(".duckdns.org")
-  ) {
-    const details = node("details", { class: "optional-settings" });
-    details.append(
-      node("summary", {}, "DuckDNS не используется"),
-      node(
-        "p",
-        { class: "help" },
-        "Домен уже подключён другим способом. При необходимости настройки DuckDNS можно посмотреть здесь.",
-      ),
-    );
-    const content = node("div", { class: "optional-content" });
-    Object.entries(value).forEach(([k, v]) =>
-      renderField(k, v, [...parts, k], content),
-    );
-    details.append(content);
-    parent.append(details);
-    return;
-  }
   if (
     Array.isArray(value) &&
     ((value[0] && typeof value[0] === "object") ||
