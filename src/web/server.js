@@ -28,7 +28,7 @@ const STATIC_FILES = {
 };
 
 function createWebServer(context) {
-  const { config, apply, status, runNow, report, twoFactor, botUsername } = context;
+  const { config, apply, status, runNow, report, twoFactor, botUsername, notifyLogin } = context;
   const root = context.root || path.resolve(__dirname, "../..");
   const publicDir = path.join(root, "public/panel");
   const sessions = new Map();
@@ -36,6 +36,8 @@ function createWebServer(context) {
   const tests = new Map();
   const limits=new Map();
   let loginActive=0;
+  let lastAlert=0;
+  function notify(req,event,suspicious=false){if(!config.web.login_notifications||!notifyLogin)return;if(suspicious&&Date.now()-lastAlert<60000)return;if(suspicious)lastAlert=Date.now();Promise.resolve(notifyLogin(event+"\nIP: "+clientIp(req)+"\nВремя: "+new Date().toISOString())).catch(()=>{});}
   function rate(key,max,ms){const now=Date.now();for(const [k,v] of limits)if(v.until<=now)limits.delete(k);if(!limits.has(key)&&limits.size>=2000)return false;const v=limits.get(key)||{count:0,until:now+ms};if(v.count>=max)return false;v.count++;limits.set(key,v);return true;}
 
   function revision() {
@@ -84,15 +86,16 @@ function createWebServer(context) {
       if(!rate("ip:"+clientIp(req),180,60000))return send(429,{error:"Слишком много запросов"});
       if(req.method==="POST"&&!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"]||""))return send(415,{error:"Требуется JSON"});
       if (url.pathname === "/api/login" && req.method === "POST") {
-        if(loginActive>=2||!rate("login:"+clientIp(req),8,900000))return send(429,{error:"Повтори вход позже"});
+        if(loginActive>=2||!rate("login:"+clientIp(req),8,900000)){notify(req,"Подозрительные попытки входа",true);return send(429,{error:"Повтори вход позже"});}
         loginActive++;
-        try{return await login(req,send,config,sessions,attempts,twoFactor,botUsername);}finally{loginActive--;}
+        try{return await login(req,send,config,sessions,attempts,twoFactor,botUsername,notify);}finally{loginActive--;}
       }
 
       if(url.pathname==="/api/login/confirm"&&req.method==="POST"){
         const browser=/(?:^|;\s*)news_pending=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie||"")?.[1];
         const state=twoFactor.poll(browser);
-        if(state==="approved")return issueSession(req,send,config,sessions);
+        if(state==="approved"){notify(req,"Успешный вход с 2FA");return issueSession(req,send,config,sessions);}
+        if(state==="denied")notify(req,"Вход отклонён в Telegram",true);
         return send(200,{state});
       }
       const token = cookie(req);
@@ -207,7 +210,7 @@ function createWebServer(context) {
   });
 }
 
-async function login(req, send, config, sessions, attempts, twoFactor, botUsername) {
+async function login(req, send, config, sessions, attempts, twoFactor, botUsername, notify) {
   const ip = clientIp(req);
   const now = Date.now();
   for (const [key, value] of attempts)
@@ -224,6 +227,7 @@ async function login(req, send, config, sessions, attempts, twoFactor, botUserna
   ) {
     if (attempts.size < 1000 || attempts.has(ip))
       attempts.set(ip, { ...attempt, count: attempt.count + 1 });
+    if(attempt.count>=2)notify(req,"Несколько неверных паролей",true);
     return send(401, { error: "Неверный пароль" });
   }
   attempts.delete(ip);
@@ -235,6 +239,7 @@ async function login(req, send, config, sessions, attempts, twoFactor, botUserna
     const secure=secureRequest(req)?"; Secure":"";
     return send(200,{pending:true,link:"https://t.me/"+username+"?start=auth_"+challenge.link,code:challenge.code},undefined,{"Set-Cookie":"news_pending="+challenge.browser+"; HttpOnly; SameSite=Strict; Path=/api/login/confirm; Max-Age=300"+secure});
   }
+  notify(req,"Успешный вход в панель");
   return issueSession(req,send,config,sessions);
 }
 function secureRequest(req){return !!req.socket.encrypted||(["127.0.0.1","::1","::ffff:127.0.0.1"].includes(req.socket.remoteAddress)&&req.headers["x-forwarded-proto"]==="https");}

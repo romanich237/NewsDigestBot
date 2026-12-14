@@ -100,6 +100,7 @@ class TelegramSender {
     if (!body && s) lines.push(s);
     const suffix = [];
     if (this.digestCfg.show_source !== false) suffix.push("", `Источник: ${srcHtml}`);
+    if(this.digestCfg.show_source!==false&&(this.digestCfg.merge_news||this.digestCfg.verify_sources))for(const r of item.item.related||[])if(validHttpUrl(r.url))suffix.push(`<a href="${escapeHtml(r.url)}">${escapeHtml(r.source||"Источник")}</a>`);
     const footer = this.footer();
     if (footer) suffix.push("", footer);
     const tail = suffix.length ? "\n" + suffix.join("\n") : "";
@@ -111,11 +112,11 @@ class TelegramSender {
   async sendImage(item, chatId) {
     const image = await this.images.find(item);
     if (!image) return;
-    const caption = `Фото: <a href="${escapeHtml(image.authorUrl)}">${escapeHtml(image.author)}</a> / <a href="${escapeHtml(image.providerUrl)}">Unsplash</a>`;
+    const caption = image.original ? `Изображение из <a href="${escapeHtml(image.authorUrl)}">${escapeHtml(image.author)}</a>` : `Фото: <a href="${escapeHtml(image.authorUrl)}">${escapeHtml(image.author)}</a> / <a href="${escapeHtml(image.providerUrl)}">Unsplash</a>`;
     await this.bot.telegram.sendPhoto(chatId, image.url, {
       caption,
       parse_mode: "HTML",
-    });
+    }).catch(error=>console.warn("[IMAGE]",error.message));
   }
   async publish(chatId, html, items, onPublished, image) {
     await this.pacer?.before(chatId);

@@ -1,5 +1,6 @@
 const axios = require("axios");
 const { fetchArticle } = require("./article_parser");
+const { editorial }=require("./editorial");
 const Parser = require("rss-parser");
 const path = require("path");
 const ProxyPool = require("./proxy_pool");
@@ -296,15 +297,16 @@ class NewsFetcher {
   }
   async enrichArticles(items) {
     const cfg = this.config.news_sources.fulltext;
-    if (!cfg?.enabled) return items;
-    const candidates = items.slice(0, Math.min(cfg.max_articles, this.config.digest.max_candidates_for_llm || 20));
+    if (!cfg?.enabled && !this.config.images?.original_images) return items;
+    const settings={max_articles:20,max_chars:12000,timeout_ms:10000,...cfg};
+    const candidates = items.slice(0, Math.min(settings.max_articles, this.config.digest.max_candidates_for_llm || 20));
     for (let i=0;i<candidates.length;i+=2) {
       const rows=await Promise.all(candidates.slice(i,i+2).map(async item => {
         if (["telegram","mastodon","reddit"].includes(item.sourceType)) return;
         try {
           const cached=this.db?.getArticle(item.url);
-          const article=cached===undefined ? await fetchArticle(item.url,cfg) : cached;
-          if (article.length > (item.description || "").length) item.description = article.slice(0,cfg.max_chars);
+          const article=cached===undefined ? await fetchArticle(item.url,settings,meta=>{item.originalImage=meta.image;}) : cached;
+          if (cfg?.enabled && article.length > (item.description || "").length) item.description = article.slice(0,settings.max_chars);
           if(cached===undefined) return {url:item.url,text:article,ttl:article?604800000:3600000};
         } catch { return {url:item.url,text:"",ttl:900000}; }
       }));
@@ -329,7 +331,9 @@ class NewsFetcher {
           (this.config.digest.lookback_hours || 48) * 3600 * 1000,
       )
       .sort((a, b) => new Date(b.publishedAt) - new Date(a.publishedAt));
-    return dedupeBySimilarity(all, this.config.digest.dedup_similarity || 0.86);
+    const cfg=this.config.digest;
+    const filtered=editorial(all,{...cfg,merge_similarity:cfg.merge_news||cfg.verify_sources?cfg.merge_similarity:cfg.dedup_similarity});
+    return filtered;
   }
 }
 module.exports = NewsFetcher;

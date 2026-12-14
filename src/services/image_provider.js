@@ -43,6 +43,7 @@ class ImageProvider {
   }
 
   async find(post) {
+    if(this.config.enabled && this.config.original_images && post.item?.originalImage)return {url:post.item.originalImage,author:post.item.source||"Источник",authorUrl:post.item.url,providerUrl:post.item.url,original:true};
     if (!this.config.enabled || this.config.provider !== "unsplash")
       return null;
     if (

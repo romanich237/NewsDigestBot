@@ -149,6 +149,10 @@ function validate(config, ready = false) {
     errors.push(`Подпись: ${error.message}`);
   }
   fail(Number.isInteger(config.digest.max_post_chars) && (config.digest.max_post_chars === 0 || (config.digest.max_post_chars >= 100 && config.digest.max_post_chars <= 4096)), "Лимит поста: 0 (выключен) или 100–4096 символов");
+  number(config.digest.min_sources,2,6,"Минимум источников");
+  number(config.digest.merge_similarity,0.5,1,"Сходство новостей");
+  fail(typeof config.digest.editor_prompt==="string"&&config.digest.editor_prompt.length<=8000,"Промпт: до 8000 символов");
+  for(const key of ["source_priority","source_blacklist"])fail(Array.isArray(config.digest[key])&&config.digest[key].length<=100&&config.digest[key].every(x=>typeof x==="string"&&x.length<=200),"Список источников некорректен");
   number(config.digest.items_count, 1, 30, "Количество новостей");
   for (const key of ["russia_focused", "international"])
     number(config.digest[key], 0, 30, "Количество новостей в категории");

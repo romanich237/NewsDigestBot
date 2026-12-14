@@ -11,7 +11,7 @@ function extractArticle(html, maxChars = 12000) {
   const text = texts.sort((a,b) => b.length-a.length)[0] || $("body p").map((_,p)=>$(p).text().trim()).get().filter(Boolean).join("\n\n");
   return text.replace(/[ \t]+/g," ").trim().slice(0,maxChars);
 }
-async function fetchArticle(value, cfg) {
+async function fetchArticle(value, cfg, onMeta) {
   let url = new URL(value);
   for (let i=0;i<4;i++) {
     if (url.protocol !== "https:" || url.username || url.password || url.port || net.isIP(url.hostname.replace(/^\[|\]$/g,"")) || !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(url.hostname)) throw new Error("Недопустимый адрес статьи");
@@ -25,7 +25,9 @@ async function fetchArticle(value, cfg) {
         if(size>1048576) throw new Error("Статья слишком большая");
         chunks.push(chunk);
       }
-      return extractArticle(Buffer.concat(chunks).toString("utf8"),cfg.max_chars);
+      const html=Buffer.concat(chunks).toString("utf8");
+      if(onMeta){const $=cheerio.load(html);const raw=$('meta[property="og:image"],meta[name="twitter:image"]').first().attr("content");try{const image=new URL(raw,url);if(image.protocol==="https:"&&!image.username&&!image.password&&!image.port&&!net.isIP(image.hostname)&&image.hostname.includes("."))onMeta({image:image.href});}catch{}}
+      return extractArticle(html,cfg.max_chars);
     } finally { r.data.destroy(); }
   }
   return "";
