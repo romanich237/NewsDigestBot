@@ -6,10 +6,11 @@ function completionUrl(base) {
   if (!url.pathname.endsWith('/chat/completions')) url.pathname += '/chat/completions';
   return url.toString();
 }
-function resolveLlm(config) {
-  const cfg = config.custom || {};
+function resolveLlm(config, provider = "custom") {
+  if (!["custom", "backup_ai"].includes(provider)) throw new Error("Неизвестная модель");
+  const cfg = config[provider] || {};
   completionUrl(cfg.base_url);
   if (cfg.token_parameter && !["max_tokens", "max_completion_tokens"].includes(cfg.token_parameter)) throw new Error("custom.token_parameter: max_tokens или max_completion_tokens");
-  return { ...cfg, provider: "custom", enabled: cfg.enabled !== false };
+  return { ...cfg, ...(provider === "custom" && config.backup_ai?.enabled ? { backup: resolveLlm(config, "backup_ai") } : {}), provider, enabled: provider === "custom" ? cfg.enabled !== false : cfg.enabled === true };
 }
 module.exports = { resolveLlm, completionUrl };

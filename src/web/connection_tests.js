@@ -19,9 +19,8 @@ async function testTelegram(token) {
   }
 }
 
-async function testLlm(config) {
-  const selected = "custom";
-  const llm = { ...resolveLlm(config), max_output_tokens: 128 };
+async function testLlm(config, selected = "custom") {
+  const llm = { ...resolveLlm(config, selected), max_output_tokens: 128, backup: undefined };
   const client = new LlmClient(llm);
   const result = await client.chat([
     { role: "system", content: "Ответь строго JSON без markdown." },

@@ -164,7 +164,7 @@ function createWebServer(context) {
         rateLimitTest(tests, token);
         const data = await body(req);
         const next = merge(config, preserveSecrets(config, data.config || {}));
-        return send(200, await testLlm(next));
+        return send(200, await testLlm(next, data.provider || "custom"));
       }
       if (url.pathname === "/api/run" && req.method === "POST")
         return send(200, { ok: true, sent: await runNow() });

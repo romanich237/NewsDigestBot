@@ -25,7 +25,7 @@ const SECTIONS = [
     "ai",
     "Искусственный интеллект",
     "Укажи URL, ключ и название модели своего API.",
-    ["ai", "custom"],
+    ["ai", "custom", "backup_ai"],
   ],
   [
     "news",
@@ -127,6 +127,7 @@ const META = {
     "Формат ИИ-постов",
     "Rich HTML поддерживает таблицы, заголовки и раскрываемые блоки. Обычный HTML подходит для простых сообщений; таблицы оформляются текстом.",
   ],
+  backup_ai: ["Резервная модель ИИ", "Используется автоматически, если основная модель не ответила или вернула ошибку."],
   custom: [
     "Своё подключение",
     "Здесь можно указать OpenAI-совместимый API. Для пользовательского JSON-источника задаются URL, метод и пути к данным.",
@@ -429,6 +430,7 @@ const ENUMS = {
     ["digest", "Общий дайджест"],
   ],
   "telegram.parse_mode": [["HTML", "HTML"]],
+  "backup_ai.token_parameter": [["max_tokens", "max_tokens"], ["max_completion_tokens", "max_completion_tokens"]],
   "custom.token_parameter": [
     ["max_tokens", "max_tokens"],
     ["max_completion_tokens", "max_completion_tokens"],
@@ -692,7 +694,7 @@ function renderField(key, value, parts, parent) {
     input.onchange = () => {
       setValue(parts, input.checked);
       input.setAttribute("aria-checked", String(input.checked));
-      if (key === "enabled" && parts[0] === "news_sources") show(current);
+      if (key === "enabled" && (parts[0] === "news_sources" || parts[0] === "backup_ai")) show(current);
     };
   } else if (
     Array.isArray(value) &&
@@ -837,6 +839,7 @@ function show(name) {
       ? [
           "ai",
           "custom",
+          "backup_ai",
         ]
       : section[3];
   for (const key of keys)
@@ -866,8 +869,13 @@ function show(name) {
       { type: "button", class: "secondary test-connection" },
       "Проверить модель",
     );
-    test.onclick = () => testLlm(test);
+    test.onclick = () => testLlm(test, "custom");
     $("fields").append(test);
+    if (config.backup_ai?.enabled) {
+      const backupTest = node("button", {type: "button", class: "secondary test-connection"}, "Проверить резервную модель");
+      backupTest.onclick = () => testLlm(backupTest, "backup_ai");
+      $("fields").append(backupTest);
+    }
   }
 }
 async function loadConfig() {
@@ -879,7 +887,7 @@ async function loadConfig() {
   revision = data.revision;
   markDirty(false);
   config.monitoring ??= {};
-  for (const name of ["custom"])
+  for (const name of ["custom", "backup_ai"])
     config.monitoring[name] ??= {
       input_usd_per_million: null,
       output_usd_per_million: null,
@@ -977,11 +985,11 @@ async function testTelegram(input, state) {
     state.textContent = error.message;
   }
 }
-async function testLlm(button) {
+async function testLlm(button, provider = "custom") {
   button.disabled = true;
   button.textContent = "Проверяем модель…";
   try {
-    const result = await api("/api/test/llm", { config });
+    const result = await api("/api/test/llm", { config, provider });
     message(`Подключение работает: ${result.provider} / ${result.model}`);
   } catch (error) {
     message(error.message, true);

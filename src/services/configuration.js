@@ -295,9 +295,16 @@ function validate(config, ready = false) {
     );
     number(proxySettings.timeout_ms, 1000, 60000, "Резервные прокси: таймаут");
   }
-  for (const key of ["custom"]) {
+  for (const key of ["custom", "backup_ai"]) {
     const cfg = config[key];
     if (!cfg) continue;
+    if (key === "backup_ai") {
+      fail(typeof cfg.enabled === "boolean", "Резервная модель: выбери да или нет");
+      if (!cfg.enabled) continue;
+      fail(!missing(cfg.api_key), "Резервная модель: укажи API-ключ");
+      fail(!missing(cfg.model), "Резервная модель: укажи название модели");
+      try { resolveLlm(config, key); } catch (error) { errors.push("Резервная модель: " + error.message); }
+    }
     number(cfg.timeout_ms, 1000, 300000, `${key}: таймаут`);
     number(cfg.max_output_tokens, 128, 32768, `${key}: лимит токенов`);
     if (cfg.base_url && !http(cfg.base_url))
@@ -321,7 +328,7 @@ function validate(config, ready = false) {
     86400,
     "Период проверки обновлений, секунды",
   );
-  for (const provider of ["custom"])
+  for (const provider of ["custom", "backup_ai"])
     for (const key of [
       "input_usd_per_million",
       "output_usd_per_million",
