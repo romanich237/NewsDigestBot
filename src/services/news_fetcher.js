@@ -314,6 +314,18 @@ class NewsFetcher {
     }
     return items;
   }
+  async fetchMastodonApi() {
+    const cfg=this.config.news_sources.mastodon_api;
+    if(!cfg?.enabled) return [];
+    try {
+      const items=await require("./mastodon_api").fetchMastodon(cfg);
+      this.tracker?.trackHttp("mastodon","news.fetch");
+      return items.filter(item=>this.isAllowed(item));
+    } catch(e) {
+      console.warn("[MASTODON API]",e.response?.status || "не удалось получить ленту");
+      return [];
+    }
+  }
   async fetchAll() {
     const [rss, api, custom, telegram, reddit, mastodon, googleNews] = await Promise.all([
       this.fetchRss(),
@@ -324,7 +336,11 @@ class NewsFetcher {
       this.fetchSocial("mastodon"),
       this.fetchSocial("google_news"),
     ]);
-    const all = [...rss, ...api, ...custom, ...telegram, ...reddit, ...mastodon, ...googleNews]
+    const primary=[...rss,...api,...custom,...telegram,...reddit,...mastodon,...googleNews];
+    const cfgApi=this.config.news_sources.mastodon_api;
+    const cutoff=Date.now()-(this.config.digest.lookback_hours||48)*3600000;
+    const extra=cfgApi?.enabled && (!cfgApi.fallback_only || primary.filter(x=>Date.parse(x.publishedAt)>=cutoff).length<this.config.digest.items_count) ? await this.fetchMastodonApi() : [];
+    const all = [...primary,...extra]
       .filter(
         (x) =>
           Date.now() - new Date(x.publishedAt).getTime() <=
