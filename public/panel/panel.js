@@ -512,7 +512,19 @@ async function api(url, data) {
     headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
     body: data ? JSON.stringify(data) : undefined,
   });
-  const result = await r.json();
+  let result;
+  const raw = await r.text();
+  try { result = JSON.parse(raw); }
+  catch {
+    if (r.status === 401) {
+      $("app").hidden = true;
+      $("login").hidden = false;
+    }
+    const explanation = [502,503,504].includes(r.status)
+      ? "Сервер временно недоступен или превышено время ожидания. Проверь статус выпуска перед повторной публикацией."
+      : "Сервер вернул ответ вместо данных JSON.";
+    throw new Error(explanation + " (HTTP " + r.status + ")");
+  }
   if (r.status === 401) {
     $("app").hidden = true;
     $("login").hidden = false;
@@ -935,6 +947,21 @@ function renderServerStats(server) {
   }
   $("serverSampleTime").textContent = "Обновлено: " + new Date(server.sampledAt).toLocaleTimeString("ru-RU") + " · раз в минуту";
 }
+let lastPublicationResult = null;
+function renderPublicationJob(job) {
+  if (!job) return;
+  if (job.state === "running") {
+    $("runNow").disabled = true;
+    $("runNow").textContent = "Готовится выпуск…";
+  } else {
+    $("runNow").textContent = "Опубликовать сейчас ↗";
+    if (lastPublicationResult !== job.id) {
+      lastPublicationResult = job.id;
+      if (job.state === "done") message("Отправлено сообщений: " + job.sent);
+      if (job.state === "failed") message(job.error || "Ошибка публикации", true);
+    }
+  }
+}
 async function refresh() {
   try {
     const s = await api("/api/state");
@@ -965,7 +992,8 @@ async function refresh() {
           ? "Актуально"
           : "Ещё не проверено";
     $("report").textContent = s.report;
-    $("runNow").disabled = !s.ready || s.busy;
+    $("runNow").disabled = !s.ready || s.busy || s.publicationJob?.state === "running";
+    renderPublicationJob(s.publicationJob);
     if (!setupRequired) renderRoute();
   } catch (e) {
     if (!$("app").hidden) message(e.message, true);
@@ -1110,7 +1138,8 @@ $("runNow").onclick = async () => {
   $("runNow").disabled = true;
   try {
     const result = await api("/api/run", {});
-    message("Отправлено сообщений: " + result.sent);
+    message("Выпуск запущен. Результат появится после завершения.");
+    renderPublicationJob(result.job);
   } catch (e) {
     message(e.message, true);
   } finally {

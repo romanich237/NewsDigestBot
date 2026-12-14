@@ -42,6 +42,7 @@ function createWebServer(context) {
   const tests = new Map();
   const limits=new Map();
   let loginActive=0;
+  let publicationJob = null;
   let updateCheck = null;
   let lastUpdateCheck = 0;
   let lastAlert=0;
@@ -243,7 +244,23 @@ function createWebServer(context) {
       }
       if (url.pathname === "/api/run" && req.method === "POST") {
         if (config.setup?.completed !== true) return send(403, {error:"Сначала заверши первоначальную настройку"});
-        return send(200, { ok: true, sent: await runNow() });
+        if (publicationJob?.state === "running" || status().busy) return send(409, {error:"Выпуск уже готовится"});
+        if (!status().ready) return send(409, {error:"Бот не запущен"});
+        if (!config.telegram.targets.some(t => t.enabled !== false)) return send(400, {error:"Нет активных получателей"});
+        const job = {id:crypto.randomBytes(16).toString("hex"),state:"running",startedAt:new Date().toISOString()};
+        publicationJob = job;
+        Promise.resolve().then(runNow).then(sent => {
+          job.state = "done";
+          job.sent = sent;
+        }).catch(error => {
+          job.state = "failed";
+          job.error = error.message || "Ошибка публикации";
+          console.error("[WEB PUBLICATION]", job.error);
+        });
+        return send(202, {ok:true,job});
+      }
+      if (url.pathname === "/api/run/status" && req.method === "GET") {
+        return send(200, {job:publicationJob});
       }
       if (url.pathname === "/api/update/check" && req.method === "POST") {
         if (updateCheck) return send(409, {error:"Проверка уже выполняется"});
@@ -264,6 +281,7 @@ function createWebServer(context) {
         } catch {}
         return send(200, {
           ...status(),
+          publicationJob,
           report: report().replace(/<[^>]+>/g, ""),
           updates,
           targets: config.telegram.targets.filter(
