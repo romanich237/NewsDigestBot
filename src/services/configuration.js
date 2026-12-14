@@ -227,6 +227,15 @@ function validate(config, ready = false) {
       config.news_sources.rss_feeds.every(http),
     "RSS: укажи HTTP(S)-адреса лент",
   );
+  const ma=config.news_sources.mastodon_api;
+  if(ma) {
+    fail(typeof ma.enabled==="boolean" && typeof ma.fallback_only==="boolean","Mastodon API: настройки включения");
+    fail(Number.isInteger(ma.limit)&&ma.limit>=1&&ma.limit<=40,"Mastodon API: лимит 1–40");
+    if(ma.enabled) {
+      try { require("./mastodon_api").endpoint(ma); } catch(e){errors.push(e.message);}
+      if(["home","list"].includes(ma.timeline)) fail(!missing(ma.token),"Mastodon API: нужен пользовательский токен");
+    }
+  }
   const tgSources = config.news_sources.telegram;
   if (tgSources) {
     fail(typeof tgSources.enabled === "boolean", "Telegram-источники: выбери да или нет");
@@ -427,7 +436,7 @@ function validate(config, ready = false) {
   return [...new Set(errors)];
 }
 function prepareConfig(example, current = {}) {
-  const config = normalizeConfig(merge(example, current));
+  const config = normalizeConfig(merge(merge({news_sources:{mastodon_api:{enabled:false,server:"https://mastodon.social",token:"",timeline:"home",list_id:"",hashtag:"news",limit:20,fallback_only:true}}},example), current));
   config.telegram.targets = (config.telegram.targets || []).filter(
     (t) => !missing(t.chat_id),
   );
