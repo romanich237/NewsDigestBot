@@ -5,6 +5,7 @@ const {
   sendFormatted,
   sanitizeTelegramHtml,
 } = require("../services/post_format");
+const { premiumHtml, iconButton } = require("./premium_icons");
 const { emojiHtml } = require("../services/telegram_entities");
 const { Telegraf, Markup } = require("telegraf");
 const { escapeHtml, validHttpUrl } = require("../utils");
@@ -192,12 +193,15 @@ class TelegramSender {
       [Markup.button.callback("⬅️ Назад", "panel")],
     ]);
   }
-  sendPanel(chatId) {
-    return this.bot.telegram.sendMessage(
-      chatId,
-      "<b>🎛 Панель управления NewsDigestBot</b>\n\nВыберите действие:",
-      { parse_mode: "HTML", ...this.menuKb() },
-    );
+  async sendPanel(chatId) {
+    const text = "<b>📰 Панель управления NewsDigestBot</b>\n\nВыберите действие:";
+    const options = {parse_mode:"HTML", ...this.menuKb()};
+    const premium = {...options,reply_markup:{inline_keyboard:options.reply_markup.inline_keyboard.map(row=>row.map(iconButton))}};
+    try { return await this.bot.telegram.sendMessage(chatId,premiumHtml(text),premium); }
+    catch (error) {
+      if (error.response?.error_code !== 400) throw error;
+      return this.bot.telegram.sendMessage(chatId,text,options);
+    }
   }
   register() {
     this.bot.start(async (ctx) => {
@@ -253,12 +257,10 @@ class TelegramSender {
     });
     this.bot.action("panel", async (ctx) => {
       await ctx.answerCbQuery();
-      await ctx
-        .editMessageText(
-          "<b>🎛 Панель управления NewsDigestBot</b>\n\nВыберите действие:",
-          { parse_mode: "HTML", ...this.menuKb() },
-        )
-        .catch(() => this.sendPanel(ctx.chat.id));
+      const text = "<b>📰 Панель управления NewsDigestBot</b>\n\nВыберите действие:";
+      const options = {parse_mode:"HTML", ...this.menuKb()};
+      const premium = {...options,reply_markup:{inline_keyboard:options.reply_markup.inline_keyboard.map(row=>row.map(iconButton))}};
+      await ctx.editMessageText(premiumHtml(text),premium).catch(()=>ctx.editMessageText(text,options).catch(()=>{}));
     });
     this.bot.action("digest_now", async (ctx) => {
       await ctx.answerCbQuery("Собираю дайджест…");
@@ -279,7 +281,7 @@ class TelegramSender {
     this.bot.action("settings", async (ctx) => {
       await ctx.answerCbQuery();
       await ctx
-        .editMessageText(this.settingsText(), {
+        .editMessageText(premiumHtml(this.settingsText()), {
           parse_mode: "HTML",
           ...this.settingsKb(),
         })

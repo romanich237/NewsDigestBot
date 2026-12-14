@@ -919,10 +919,27 @@ async function loadConfig() {
   show(setupRequired ? (setupSteps.includes(current) ? current : "telegram") : current);
   await refresh();
 }
+function renderServerStats(server) {
+  if (!server) return;
+  const gib = value => (value / 1073741824).toLocaleString("ru-RU",{maximumFractionDigits:2}) + " ГиБ";
+  const set = (name,percent,detail) => {
+    const valid = Number.isFinite(percent);
+    $(name+"Value").textContent = valid ? percent.toLocaleString("ru-RU",{maximumFractionDigits:1})+"%" : "—";
+    $(name+"Bar").value = valid ? Math.min(100,Math.max(0,percent)) : 0;
+    $(name+"Detail").textContent = detail;
+  };
+  set("cpu",server.cpu?.percent,server.cpu?.cores+" логических ядер");
+  for (const name of ["ram","disk"]) {
+    const item=server[name];
+    set(name,item?.total>0?100*item.used/item.total:null,item?.total>0?gib(item.used)+" из "+gib(item.total):"Нет данных");
+  }
+  $("serverSampleTime").textContent = "Обновлено: " + new Date(server.sampledAt).toLocaleTimeString("ru-RU") + " · раз в минуту";
+}
 async function refresh() {
   try {
     const s = await api("/api/state");
     $("version").textContent = "v" + s.version;
+    renderServerStats(s.server);
     $("connectionStatus").textContent = s.busy
       ? "Готовится выпуск"
       : s.ready

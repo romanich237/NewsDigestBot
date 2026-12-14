@@ -55,6 +55,7 @@ async function main() {
     return;
   }
   const db = new AppDatabase(path.join(ROOT, "data.db"));
+  const serverStats = require("./services/server_stats").createServerStats(ROOT);
   db.cleanup(config.digest.memory_days || 30);
   const maintenance=setInterval(()=>{try{db.cleanup(config.digest.memory_days||30)}catch(e){console.error('[DB]',e.message)}},3600000);
   maintenance.unref();
@@ -97,6 +98,7 @@ async function main() {
   function status() {
     return {
       ready,
+      server: serverStats.get(),
       busy: activeRuns > 0,
       setup: !config.setup?.completed,
       error: lastError,
@@ -265,6 +267,7 @@ async function main() {
   if (!ready && !web) {
     console.error("Бот не настроен. Запусти установщик или npm run configure.");
     clearInterval(maintenance);
+    serverStats.stop();
     db.close();
     process.exitCode = 1;
     return;
@@ -284,6 +287,7 @@ async function main() {
     await stopBot();
     web?.close();
     clearInterval(maintenance);
+    serverStats.stop();
     db.close();
     process.exit(0);
   }

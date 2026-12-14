@@ -345,3 +345,12 @@
   .page-heading > div { min-width:0; overflow-wrap:anywhere; }
   .savebar .actions button { white-space:normal; line-height:1.3; }
 }
+
+.server-metrics { margin-bottom: 32px; }
+.server-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.server-grid article { padding:18px; border:1px solid var(--line); border-radius:12px; background:var(--surface); min-width:0; }
+.server-grid span { color:var(--secondary); font-size:13px; }
+.server-grid strong { display:block; font-size:26px; margin:8px 0; font-variant-numeric:tabular-nums; }
+.server-grid progress { display:block; width:100%; height:8px; accent-color:var(--accent); margin-bottom:10px; }
+.server-grid p { font-size:12px; overflow-wrap:anywhere; }
+@media(max-width:760px) { .server-grid {grid-template-columns:1fr;} .server-grid article {padding:14px;} }
