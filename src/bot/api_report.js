@@ -25,9 +25,9 @@ function statistics(config, tracker) {
 }
 function report(config,tracker) {
   const s=statistics(config,tracker);
-  const lines=["<b>📊 Статистика API</b>","Последние 30 дней","", "Запросов: "+number(s.totals.requests),"Токенов: "+number(s.totals.tokens),"Расчётные расходы: $"+money(s.totals.usd)+" / "+money(s.totals.rub)+" ₽"];
+  const lines=["<b>📊 Статистика API</b>","<i>Последние 30 дней</i>","", "Запросов: "+number(s.totals.requests),"Токенов: "+number(s.totals.tokens),"Расчётные расходы: "+(s.unpriced?"неполные данные · ":"")+"$"+money(s.totals.usd)+" / "+money(s.totals.rub)+" ₽"];
   for(const row of s.services) {
-    lines.push("", "<b>"+escapeHtml(row.name)+"</b>", "Запросов: "+number(row.requests));
+    lines.push("", "<b>"+escapeHtml(row.name)+"</b>", "Запросов: <b>"+number(row.requests)+"</b>");
     if(row.ai) lines.push("Входящие токены: "+number(row.prompt_tokens),"Исходящие токены: "+number(row.completion_tokens),row.priced?"Расходы: $"+money(row.estimated_usd)+" / "+money(row.estimated_rub)+" ₽":"Стоимость не настроена");
   }
   lines.push("","<b>Бюджет ИИ (UTC)</b>","Сегодня: $"+money(s.budget.day)+" / "+(s.budget.dayLimit?"$"+money(s.budget.dayLimit):"без лимита"),"В этом месяце: $"+money(s.budget.month)+" / "+(s.budget.monthLimit?"$"+money(s.budget.monthLimit):"без лимита"));

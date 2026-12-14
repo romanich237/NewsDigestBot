@@ -131,6 +131,10 @@ class TelegramSender {
       [Markup.button.callback("⚙️ Настройки", "settings")],
     ]);
   }
+  async replyApiReport(ctx) {
+    const report = String(await this.onApi());
+    await ctx.reply(report, { parse_mode: "HTML", disable_web_page_preview: true });
+  }
   settingsText() {
     const d = this.config.digest || {},
       s = this.config.schedule || {};
@@ -140,10 +144,10 @@ class TelegramSender {
     return [
       "<b>⚙️ Настройки сервиса</b>",
       "",
-      `⏱ Интервал сбора: <b>${iv}</b>`,
+      `⏱ Интервал сбора: <b>${escapeHtml(iv)}</b>`,
       `⏳ Пауза между постами: <b>${s.post_interval_min_minutes ? s.post_interval_min_minutes + "–" + s.post_interval_max_minutes + " мин" : "выключена"}</b>`,
-      `🔗 Ссылка в тексте поста: <b>${d.inline_url === true ? "включена" : "выключена"}</b>`,
-      `📝 Футер: <b>${this.cfg.footer_text ? escapeHtml(this.cfg.footer_text).split("\n")[0].slice(0, 60) : "не задан"}</b>`,
+      `🔗 Ссылка в тексте поста: <b>${d.show_source !== false ? "включена" : "выключена"}</b>`,
+      `📝 Подпись: <b>${this.cfg.footer_text?.trim() ? "настроена" : "не задана"}</b>`,
     ].join("\n");
   }
   settingsKb() {
@@ -151,7 +155,7 @@ class TelegramSender {
     return Markup.inlineKeyboard([
       [
         Markup.button.callback(
-          `🔗 Ссылка в тексте: ${d.inline_url === true ? "ВКЛ" : "ВЫКЛ"}`,
+          `🔗 Ссылка в тексте: ${d.show_source !== false ? "ВКЛ" : "ВЫКЛ"}`,
           "toggle_inline",
         ),
       ],
@@ -220,7 +224,7 @@ class TelegramSender {
     this.bot.command("api", async (ctx) => {
       if (!this.isAllowed(ctx)) return ctx.reply("Нет доступа.");
       try {
-        await ctx.reply(await this.onApi());
+        await this.replyApiReport(ctx);
       } catch (e) {
         await ctx.reply(`Ошибка API-статистики: ${e.message}`);
       }
@@ -269,7 +273,7 @@ class TelegramSender {
     this.bot.action("api_stats", async (ctx) => {
       await ctx.answerCbQuery();
       try {
-        await ctx.reply(await this.onApi(), { parse_mode: "HTML" });
+        await this.replyApiReport(ctx);
       } catch (e) {
         await ctx.reply(`Ошибка: ${e.message}`);
       }
@@ -292,10 +296,10 @@ class TelegramSender {
     this.bot.action("toggle_inline", async (ctx) => {
       if (!this.isAllowed(ctx)) return ctx.answerCbQuery("Нет доступа.");
       this.config.digest = this.config.digest || {};
-      this.config.digest.inline_url = this.config.digest.inline_url !== true;
+      this.config.digest.show_source = this.config.digest.show_source === false;
       this.persist();
       await ctx.answerCbQuery(
-        `Ссылка в тексте: ${this.config.digest.inline_url ? "ВКЛ" : "ВЫКЛ"}`,
+        `Ссылка в тексте: ${this.config.digest.show_source !== false ? "ВКЛ" : "ВЫКЛ"}`,
       );
       await ctx
         .editMessageText(this.settingsText(), {
