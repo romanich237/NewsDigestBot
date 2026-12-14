@@ -43,14 +43,7 @@ fi
 echo "[5/8] Настройка конфигурации…"
 # No keys or passwords are passed through argv/environment or printed by the wizard.
 echo "В браузере доступны проверка Telegram и ИИ, HTML-редактор и автосохранение."
-while true; do
-  read -rp "Настроить бота в браузере? [да]: " SETUP_MODE
-  case "${SETUP_MODE:-да}" in
-    да|д|yes|y|1) "$NODE_BIN" "$APP_DIR/scripts/configure.js" "$APP_DIR/.env" --web-only; break ;;
-    нет|н|no|n|0) "$NODE_BIN" "$APP_DIR/scripts/configure.js" "$APP_DIR/.env"; break ;;
-    *) echo "Ответь да или нет." ;;
-  esac
-done
+"$NODE_BIN" "$APP_DIR/scripts/configure.js" "$APP_DIR/.env" --web-only
 "$NODE_BIN" "$APP_DIR/scripts/select_port.js" "$APP_DIR/.env"
 mkdir -p "$APP_DIR/logs"
 mkdir -p "$APP_DIR/data/proxies"
@@ -154,7 +147,7 @@ systemctl restart "$SERVICE"
 echo "Готово. Сервис запущен: $SERVICE"
 echo "Конфигурация: $APP_DIR/.env"
 echo "После открытия панели войди по заданному паролю, заполни настройки и нажми Сохранить и включить бота."
-echo "Резервная настройка через терминал: sudo -u $APP_USER $NODE_BIN $APP_DIR/scripts/configure.js"
+echo "Восстановление доступа к панели через терминал: sudo -u $APP_USER $NODE_BIN $APP_DIR/scripts/configure.js"
 echo "После изменения настроек: sudo systemctl restart $SERVICE"
 echo "Логи: sudo journalctl -u $SERVICE -f"
 if [ "$SSL_DONE" = 1 ]; then
