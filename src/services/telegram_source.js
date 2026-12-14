@@ -9,10 +9,39 @@ function normalizeChannel(value) {
   return match[1].toLowerCase();
 }
 
+const titles=new Map();
+const pending=new Map();
+function parseTitle(html) {
+  const $=cheerio.load(html);
+  return $(".tgme_channel_info_header_title").first().text().replace(/\s+/g," ").trim();
+}
+function rememberTitle(channel,title) {
+  if(!title)return;
+  if(titles.size>=1000&&!titles.has(channel))titles.delete(titles.keys().next().value);
+  titles.set(channel,{title,expires:Date.now()+86400000});
+}
+async function channelTitle(value,timeout=8000) {
+  const channel=normalizeChannel(value);
+  const cached=titles.get(channel);
+  if(cached?.expires>Date.now())return cached.title;
+  if(pending.has(channel))return pending.get(channel);
+  const request=(async()=>{
+    try {
+      const response=await axios.get("https://t.me/s/"+channel,{timeout,maxRedirects:0,maxContentLength:4*1024*1024,responseType:"text"});
+      const title=parseTitle(response.data);
+      if(title){rememberTitle(channel,title);return title;}
+    }catch{}
+    return cached?.title||"@"+channel;
+  })();
+  pending.set(channel,request);
+  try{return await request;}finally{pending.delete(channel);}
+}
 function parsePosts(html, channel, maxPosts = 20) {
   channel = normalizeChannel(channel);
   const $ = cheerio.load(html);
-  const source = $(".tgme_channel_info_header_title").first().text().trim() || "@" + channel;
+  const titleText = $(".tgme_channel_info_header_title").first().text().replace(/\s+/g," ").trim();
+  rememberTitle(channel,titleText);
+  const source = titleText || "@" + channel;
   const posts = new Map();
   $(".tgme_widget_message[data-post]").each((_, node) => {
     const message = $(node);
@@ -47,4 +76,4 @@ async function fetchChannel(channel, maxPosts, timeout = 15000) {
   return parsePosts(response.data, channel, maxPosts);
 }
 
-module.exports = { normalizeChannel, parsePosts, fetchChannel };
+module.exports = { normalizeChannel, parsePosts, fetchChannel, channelTitle };

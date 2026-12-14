@@ -231,7 +231,15 @@ class TelegramSender {
     if(!selection||selection.user!==String(ctx.from.id)||selection.expires<Date.now())return ctx.reply("Выбор устарел. Открой меню заново.");
     const {id,channels}=selection;
     page=Math.max(0,Math.min(Math.ceil(channels.length/8)-1,page));
-    const rows=channels.slice(page*8,page*8+8).map((channel,i)=>[Markup.button.callback(channel.slice(0,60),"cd_pick_"+id+"_"+(page*8+i))]);
+    const {channelTitle}=require("../services/telegram_source");
+    const visible=channels.slice(page*8,page*8+8);
+    const names=[];
+    for(let i=0;i<visible.length;i+=3) {
+      names.push(...await Promise.all(visible.slice(i,i+3).map(async channel=>{
+        try{return await channelTitle(channel);}catch{return channel;}
+      })));
+    }
+    const rows=visible.map((channel,i)=>[Markup.button.callback(Array.from(names[i]||channel).slice(0,60).join(""),"cd_pick_"+id+"_"+(page*8+i))]);
     const nav=[];
     if(page>0)nav.push(Markup.button.callback("⬅️","cd_page_"+id+"_"+(page-1)));
     if((page+1)*8<channels.length)nav.push(Markup.button.callback("➡️","cd_page_"+id+"_"+(page+1)));
