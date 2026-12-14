@@ -11,4 +11,4 @@ function escapeHtml(value='') { return String(value).replace(/&/g,'&amp;').repla
 function validHttpUrl(url) { try { const u=new URL(url); return ['http:','https:'].includes(u.protocol); } catch { return false; } }
 function getByPath(obj,p) { return String(p||'').split('.').filter(Boolean).reduce((a,k)=>a==null?undefined:a[k],obj); }
 function clampText(value,max){ const s=String(value||'').trim(); return s.length<=max?s:`${s.slice(0,Math.max(0,max-1)).trimEnd()}…`; }
-module.exports={loadJson,saveJson,sleep,normalizeText,jaccard,dedupeBySimilarity,escapeHtml,validHttpUrl,getByPath,clampText};
+module.exports={tokenize,loadJson,saveJson,sleep,normalizeText,jaccard,dedupeBySimilarity,escapeHtml,validHttpUrl,getByPath,clampText};
