@@ -16,7 +16,7 @@ let config = {},
 const invalidJSON = new Set();
 const SECTIONS = [
   ["overview", "Обзор", "Состояние и публикации", []],
-  ["publication","Социальные сети","Дополнительные площадки для публикации. Telegram остаётся основным ботом.",["publication"]],
+  ["publication","Другие соцсети","Подключи дополнительные площадки, если они нужны.",["publication"]],
   [
     "telegram",
     "Telegram",
@@ -645,21 +645,22 @@ function renderField(key, value, parts, parent) {
     wrap.append(node("h2", {}, meta[0]), node("p", { class: "help" }, meta[1]));
     if (["headers", "params"].includes(key)) {
       jsonInput(value, parts, wrap);
-    } else
-      Object.entries(value)
-        .filter(
-          ([k]) =>
-            !(
-              [
-                "news_sources.newsapi",
-                "news_sources.gnews",
-                "news_sources.mediastack",
-              ].includes(full) &&
-              value.enabled === false &&
-              k !== "enabled"
-            ) && !(full === "digest" && k === "show_source"),
-        )
-        .forEach(([k, v]) => renderField(k, v, [...parts, k], wrap));
+    } else {
+      const entries=Object.entries(value).filter(([k])=>!(full==="digest"&&k==="show_source"));
+      const disabledGroup = value.enabled === false && (full.startsWith("news_sources.") || full.startsWith("publication.") || full==="backup_ai" || full==="images");
+      const visible=disabledGroup?entries.filter(([k])=>k==="enabled"):entries;
+      const basic=basicFields[full];
+      if (basic) {
+        const first=visible.filter(([k])=>basic.includes(k));
+        const rest=visible.filter(([k])=>!basic.includes(k));
+        const draw=([k,v],target)=>renderField(k,v,[...parts,k],target);
+        first.forEach(item=>draw(item,wrap));
+        if (rest.length) {
+          const extra=fold(wrap,full==="news_sources"?"Другие источники и расширенные настройки":"Дополнительные настройки",full+"-extra");
+          rest.forEach(item=>draw(item,extra));
+        }
+      } else visible.forEach(([k,v])=>renderField(k,v,[...parts,k],wrap));
+    }
     parent.append(wrap);
     return;
   }
@@ -730,7 +731,7 @@ function renderField(key, value, parts, parent) {
     input.onchange = () => {
       setValue(parts, input.checked);
       input.setAttribute("aria-checked", String(input.checked));
-      if (key === "enabled" && (parts[0] === "news_sources" || parts[0] === "backup_ai")) show(current);
+      if (key === "enabled" && ["news_sources","backup_ai","publication","images"].includes(parts[0])) show(current);
     };
   } else if (
     Array.isArray(value) &&
@@ -878,10 +879,55 @@ function jsonInput(value, parts, parent) {
   parent.append(area);
 }
 const setupSteps = ["telegram", "ai", "news"];
+const setupHints = [
+  "Создай бота через @BotFather, укажи свой Telegram ID и добавь канал или личный чат для публикаций. Бот должен иметь право отправлять сообщения.",
+  "Укажи адрес API, ключ и точное имя модели. Остальные параметры можно оставить стандартными.",
+  "Готовые RSS-ленты уже добавлены. Можно сразу запустить бота или подключить другие источники."
+];
+const basicFields = {
+  telegram:["bot_token","allowed_user_ids","targets","footer_text","max_post_chars"],
+  custom:["base_url","api_key","model","enabled"],
+  digest:["mode","items_count","russia_focused","international","keywords","exclude_keywords"],
+  schedule:["interval_min_minutes","interval_max_minutes","post_interval_min_minutes","post_interval_max_minutes","timezone"],
+  news_sources:["rss_feeds","telegram"],
+  web:["password","login_notifications","telegram_2fa"],
+  images:["enabled","provider","access_key"]
+};
+const openGroups = new Set();
+function fold(parent,title,key,initial=false) {
+  const details=node("details",{class:"simple-fold"});
+  details.open=openGroups.has(key) || initial;
+  details.append(node("summary",{},title));
+  const content=node("div",{class:"fold-content"});
+  details.append(content);
+  details.ontoggle=()=>{if(details.open)openGroups.add(key);else openGroups.delete(key);};
+  parent.append(details);
+  return content;
+}
+function setupIssue() {
+  const t=config.telegram || {}, a=config.custom || {};
+  const present=(key,value)=>secrets.has(key)||!!String(value||"").trim()&&!/^YOUR_/i.test(value);
+  if (current==="telegram") {
+    if(!present("telegram.bot_token",t.bot_token)) return "Введи токен бота из @BotFather.";
+    if(!t.allowed_user_ids?.length || t.allowed_user_ids.some(id=>!/^\d+$/.test(String(id))||Number(id)<=0)) return "Укажи числовой ID администратора.";
+    const targets=t.targets||[];
+    if(!targets.some(x=>x.enabled!==false&&String(x.chat_id||"").trim())) return "Добавь хотя бы одного получателя публикаций.";
+    if(targets.some(x=>!String(x.chat_id||"").trim())) return "Заполни адрес каждого получателя или удали пустую карточку.";
+  }
+  if(current==="ai") {
+    if(!present("custom.api_key",a.api_key)) return "Введи ключ API модели.";
+    if(!a.model||/^YOUR_/i.test(a.model)) return "Укажи название модели.";
+    try { if(!["http:","https:"].includes(new URL(a.base_url).protocol)) throw Error(); } catch {return "Укажи корректный адрес API, начиная с https://.";}
+    if(a.enabled===false) return "Включи основную модель.";
+  }
+  return "";
+}
 function setSetupMode(required) {
   setupRequired = required;
   document.body.classList.toggle("initial-setup", required);
   $("setupNotice").hidden = !required;
+  $("navMore").hidden = required;
+  $("navigation").classList.toggle("setup-nav",required);
   $("setupControls").hidden = !required;
   for (const button of $("navigation").children) button.hidden = required && !setupSteps.includes(button.dataset.section);
   for (const option of $("mobileNavigation").options) option.disabled = required && !setupSteps.includes(option.value);
@@ -891,9 +937,13 @@ function setSetupMode(required) {
 function show(name) {
   if (setupRequired && !setupSteps.includes(name)) name = "telegram";
   current = name;
+  if (["images","updates","monitoring","web","publication"].includes(name)) { $("navigation").classList.add("expanded"); $("navMore").textContent="Меньше настроек"; $("navMore").setAttribute("aria-expanded","true"); }
   const step = setupSteps.indexOf(name);
   if (setupRequired) {
     $("setupProgress").textContent = "Шаг " + (step + 1) + " из " + setupSteps.length;
+    $("setupHint").textContent = setupHints[step];
+    $("setupMeter").value = step+1;
+    $("setupStepNames").querySelectorAll("span").forEach((item,i)=>item.classList.toggle("selected",i===step));
     $("setupBack").hidden = step === 0;
     $("setupNext").textContent = step === setupSteps.length - 1 ? "Проверить и запустить" : "Продолжить";
   }
@@ -904,12 +954,13 @@ function show(name) {
     if (b.dataset.section === name) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
   }
+  document.body.classList.toggle("overview-page",name==="overview");
   $("overview").hidden = name !== "overview";
   $("editor").hidden = name === "overview";
   if (name === "overview") return;
   const section = SECTIONS.find((s) => s[0] === name);
   $("sectionTitle").textContent = section[1];
-  $("sectionDescription").textContent = section[2];
+  $("sectionDescription").textContent = setupRequired ? "" : section[2];
   $("fields").replaceChildren();
   const keys =
     name === "ai"
@@ -919,10 +970,14 @@ function show(name) {
           "backup_ai",
         ]
       : section[3];
-  for (const key of keys)
-    if (config[key] !== undefined)
-      renderField(key, config[key], [key], $("fields"));
-  if (name === "telegram" && config.digest?.show_source !== undefined) {
+  for (const key of keys) {
+    if (config[key] === undefined) continue;
+    if (setupRequired && key==="ai") continue;
+    if (key==="backup_ai") {
+      renderField(key,config[key],[key],fold($("fields"),"Резервная модель (необязательно)","backup-ai"));
+    } else renderField(key, config[key], [key], $("fields"));
+  }
+  if (name === "telegram" && !setupRequired && config.digest?.show_source !== undefined) {
     const sourceGroup = node("div", { class: "group source-setting" });
     sourceGroup.append(
       node("h2", {}, "Ссылка на оригинал"),
@@ -1191,6 +1246,8 @@ $("logout").onclick = async () => {
 $("setupBack").onclick = () => show(setupSteps[Math.max(0, setupSteps.indexOf(current)-1)]);
 $("setupNext").onclick = async () => {
   const index = setupSteps.indexOf(current);
+  const issue = setupIssue();
+  if (issue) { message(issue,true); return; }
   if (index < setupSteps.length - 1) {
     show(setupSteps[index + 1]);
     window.scrollTo(0, 0);
@@ -1285,6 +1342,7 @@ for (const [i, [id, label]] of SECTIONS.entries()) {
   button.dataset.section = id;
   button.onclick = () => show(id);
   $("navigation").append(button);
+  if (["images","updates","monitoring","web","publication"].includes(id)) button.classList.add("nav-extra");
   const option = node(
     "option",
     { value: id },
@@ -1292,6 +1350,11 @@ for (const [i, [id, label]] of SECTIONS.entries()) {
   );
   $("mobileNavigation").append(option);
 }
+$("navMore").onclick = () => {
+  const expanded=$("navigation").classList.toggle("expanded");
+  $("navMore").textContent=expanded?"Меньше настроек":"Другие настройки";
+  $("navMore").setAttribute("aria-expanded",String(expanded));
+};
 $("mobileNavigation").onchange = () => show($("mobileNavigation").value);
 loadConfig().catch(() => {});
 setInterval(() => {

@@ -65,3 +65,25 @@
   .sidebar-footer .update-check { display:none; }
   .mobile-update-check { display:inline-flex; min-height:40px; font-size:11px; padding:6px 8px; white-space:normal; line-height:1.2; max-width:104px; }
 }
+
+/* Simplified navigation and progressive disclosure. */
+#navigation:not(.expanded) .nav-extra {display:none;}
+#navigation.setup-nav .nav-extra {display:none;}
+.nav-more {margin:8px 0;width:100%;font-size:12px;}
+nav .nav-index {display:none;}
+.simple-fold,.dashboard-fold {border:1px solid var(--line);border-radius:10px;margin:12px 0;background:var(--bg);}
+.simple-fold>summary,.dashboard-fold>summary {padding:14px 16px;cursor:pointer;font-weight:600;color:var(--text);}
+.fold-content {padding:0 16px 12px;}
+.fold-content>.group {margin:12px 0;}
+.dashboard-fold>section {padding:0 16px 16px;margin:0;}
+.setup-notice progress {width:100%;height:8px;accent-color:var(--accent);margin:12px 0;}
+.step-names {display:flex;gap:8px;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:14px;}
+.step-names .selected {color:var(--text);font-weight:700;}
+.initial-setup .content {max-width:900px;}
+.initial-setup #editor .page-heading {margin-bottom:14px;}
+.initial-setup #editor .page-heading .eyebrow,.initial-setup #sectionDescription:empty {display:none;}
+.initial-setup #fields>.group {margin-bottom:16px;}
+.initial-setup .field {padding:14px 0;}
+.overview-page .savebar {display:none;}
+.overview-page .content {padding-bottom:32px;}
+@media(max-width:760px){.nav-more{display:none}.fold-content{padding:0 10px 10px}.dashboard-fold>section{padding:0 10px 10px}.step-names{font-size:11px}.initial-setup .field{padding:10px 0}}
