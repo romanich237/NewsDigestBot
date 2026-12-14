@@ -2,15 +2,9 @@
 
 [Описание проекта](README.md)
 
-## Установка на Linux
+## Установка
 
-```bash
-git clone https://github.com/romanich237/NewsDigestBot.git
-cd NewsDigestBot
-sudo bash deploy/install.sh
-```
-
-Установщик предложит настройку. После установки открой веб-панель и настрой Telegram, модель ИИ, источники и расписание.
+Команда установки находится в [README.md](README.md#установка-на-linux).
 
 ## Настройки
 
@@ -80,3 +74,203 @@ sudo bash deploy/install.sh
 ## Социальные сети
 
 В разделе «Социальные сети» включи VK (положительный ID сообщества и токен с правом wall.post) или Mastodon (сервер HTTPS, токен write:statuses, видимость, лимит символов). Для Mastodon доступны автоматические хэштеги (1–5). Публикуется текст со ссылкой на источник, без отдельной загрузки фото. Очередь хранится в SQLite, повтор при следующем выпуске. При смене токена старые записи очереди не переносятся.
+
+## Все параметры .env
+
+Ниже приведены значения по умолчанию из `src/services/default_config.js` и дополнительные параметры из `prepareConfig`. Это справочник, а не файл с реальными ключами. Установщик и веб-панель сохраняют рабочие значения автоматически. Все строки записываются как JSON в одинарных кавычках; пустые строки и `YOUR_…` — заглушки. Не публикуй рабочий `.env`.
+
+```dotenv
+# telegram
+TELEGRAM__BOT_TOKEN='"YOUR_BOT_TOKEN"'
+TELEGRAM__ALLOWED_USER_IDS='[]'
+TELEGRAM__TARGETS='[]'
+TELEGRAM__PARSE_MODE='"HTML"'
+TELEGRAM__DISABLE_WEB_PAGE_PREVIEW='false'
+TELEGRAM__FOOTER_TEXT='""'
+
+# news_sources
+NEWS_SOURCES__RSS_FEEDS='["https://www.rbc.ru/rss/news.rss","https://habr.com/ru/rss/all/all/?fl=ru","https://tass.ru/rss/v2.xml","https://ria.ru/export/rss2/index.xml","https://www.kommersant.ru/rss/news.xml"]'
+NEWS_SOURCES__NEWSAPI__ENABLED='false'
+NEWS_SOURCES__NEWSAPI__API_KEY='"YOUR_NEWSAPI_KEY"'
+NEWS_SOURCES__NEWSAPI__CATEGORIES='["technology","science"]'
+NEWS_SOURCES__NEWSAPI__LANGUAGE='"ru"'
+NEWS_SOURCES__NEWSAPI__PAGE_SIZE='30'
+NEWS_SOURCES__NEWSAPI__COUNTRY='"ru"'
+NEWS_SOURCES__GNEWS__ENABLED='false'
+NEWS_SOURCES__GNEWS__API_KEY='"YOUR_GNEWS_KEY"'
+NEWS_SOURCES__GNEWS__CATEGORIES='["technology","science"]'
+NEWS_SOURCES__GNEWS__LANGUAGE='"ru"'
+NEWS_SOURCES__GNEWS__PAGE_SIZE='10'
+NEWS_SOURCES__GNEWS__COUNTRY='"ru"'
+NEWS_SOURCES__MEDIASTACK__ENABLED='false'
+NEWS_SOURCES__MEDIASTACK__API_KEY='"YOUR_MEDIASTACK_KEY"'
+NEWS_SOURCES__MEDIASTACK__CATEGORIES='["technology","science"]'
+NEWS_SOURCES__MEDIASTACK__LANGUAGE='"ru"'
+NEWS_SOURCES__MEDIASTACK__PAGE_SIZE='30'
+NEWS_SOURCES__CUSTOM='[]'
+NEWS_SOURCES__TELEGRAM__ENABLED='false'
+NEWS_SOURCES__TELEGRAM__CHANNELS='[]'
+NEWS_SOURCES__TELEGRAM__MAX_POSTS='20'
+NEWS_SOURCES__TELEGRAM__TIMEOUT_MS='15000'
+NEWS_SOURCES__REDDIT__ENABLED='false'
+NEWS_SOURCES__REDDIT__SUBREDDITS='[]'
+NEWS_SOURCES__REDDIT__LIMIT='20'
+NEWS_SOURCES__MASTODON__ENABLED='false'
+NEWS_SOURCES__MASTODON__FEEDS='[]'
+NEWS_SOURCES__MASTODON__LIMIT='20'
+NEWS_SOURCES__GOOGLE_NEWS__ENABLED='false'
+NEWS_SOURCES__GOOGLE_NEWS__QUERIES='[]'
+NEWS_SOURCES__GOOGLE_NEWS__LANGUAGE='"ru"'
+NEWS_SOURCES__GOOGLE_NEWS__COUNTRY='"RU"'
+NEWS_SOURCES__GOOGLE_NEWS__LIMIT='20'
+NEWS_SOURCES__FULLTEXT__ENABLED='false'
+NEWS_SOURCES__FULLTEXT__MAX_ARTICLES='20'
+NEWS_SOURCES__FULLTEXT__MAX_CHARS='12000'
+NEWS_SOURCES__FULLTEXT__TIMEOUT_MS='10000'
+NEWS_SOURCES__MASTODON_API__ENABLED='false'
+NEWS_SOURCES__MASTODON_API__SERVER='"https://mastodon.social"'
+NEWS_SOURCES__MASTODON_API__TOKEN='""'
+NEWS_SOURCES__MASTODON_API__TIMELINE='"home"'
+NEWS_SOURCES__MASTODON_API__LIST_ID='""'
+NEWS_SOURCES__MASTODON_API__HASHTAG='"news"'
+NEWS_SOURCES__MASTODON_API__LIMIT='20'
+NEWS_SOURCES__MASTODON_API__FALLBACK_ONLY='true'
+
+# digest
+DIGEST__MAX_POST_CHARS='0'
+DIGEST__ITEMS_COUNT='6'
+DIGEST__RUSSIA_FOCUSED='5'
+DIGEST__INTERNATIONAL='1'
+DIGEST__KEYWORDS='["Россия","РФ","Роскомнадзор","РКН","VPN","Telegram","телеграм","технологии","IT","интернет","кибербезопасность"]'
+DIGEST__EXCLUDE_KEYWORDS='["спорт","шоу-бизнес","знаменитости"]'
+DIGEST__LOOKBACK_HOURS='48'
+DIGEST__MAX_CANDIDATES_FOR_LLM='20'
+DIGEST__DEDUP_SIMILARITY='0.86'
+DIGEST__MEMORY_DAYS='30'
+DIGEST__MAX_LLM_CALLS_PER_RUN='8'
+DIGEST__MAX_INPUT_CHARS_PER_ITEM='2200'
+DIGEST__INLINE_URL='true'
+DIGEST__SHOW_SOURCE='true'
+DIGEST__MODE='"single"'
+DIGEST__TRANSLATE_TO_RUSSIAN='false'
+DIGEST__VERIFY_SOURCES='false'
+DIGEST__MIN_SOURCES='2'
+DIGEST__MERGE_NEWS='false'
+DIGEST__MERGE_SIMILARITY='0.75'
+DIGEST__SOURCE_PRIORITY='[]'
+DIGEST__SOURCE_BLACKLIST='[]'
+DIGEST__EDITOR_PROMPT='""'
+
+# images
+IMAGES__ENABLED='false'
+IMAGES__PROVIDER='"unsplash"'
+IMAGES__ACCESS_KEY='"YOUR_UNSPLASH_ACCESS_KEY"'
+IMAGES__ORIENTATION='"landscape"'
+IMAGES__PER_POST='true'
+IMAGES__ORIGINAL_IMAGES='false'
+
+# network
+NETWORK__PUBLIC_PROXY_FALLBACK__ENABLED='true'
+NETWORK__PUBLIC_PROXY_FALLBACK__FILE='"data/proxies/socks5.txt"'
+NETWORK__PUBLIC_PROXY_FALLBACK__TIMEOUT_MS='12000'
+
+# schedule
+SCHEDULE__CRON='"0 * * * *"'
+SCHEDULE__TIMEZONE='"Europe/Moscow"'
+SCHEDULE__INTERVAL_MIN_MINUTES='30'
+SCHEDULE__INTERVAL_MAX_MINUTES='60'
+SCHEDULE__POST_INTERVAL_MIN_MINUTES='0'
+SCHEDULE__POST_INTERVAL_MAX_MINUTES='0'
+SCHEDULE__QUIET_ENABLED='false'
+SCHEDULE__QUIET_START='"23:00"'
+SCHEDULE__QUIET_END='"08:00"'
+
+# monitoring
+MONITORING__CURRENCY__USD_RUB='90'
+MONITORING__FREE_LIMITS__NEWSAPI__REQUESTS='100'
+MONITORING__FREE_LIMITS__NEWSAPI__PERIOD='"day"'
+MONITORING__FREE_LIMITS__NEWSAPI__URL='"https://newsapi.org/pricing"'
+MONITORING__FREE_LIMITS__NEWSAPI__NOTE='"Developer: 100 requests/day; development/testing only"'
+MONITORING__FREE_LIMITS__NEWSAPI__API_KEY='"YOUR_NEWSAPI_KEY"'
+MONITORING__FREE_LIMITS__GNEWS__REQUESTS='100'
+MONITORING__FREE_LIMITS__GNEWS__PERIOD='"day"'
+MONITORING__FREE_LIMITS__GNEWS__URL='"https://gnews.io/pricing"'
+MONITORING__FREE_LIMITS__GNEWS__NOTE='"Free: 100 requests/day; development/testing only"'
+MONITORING__FREE_LIMITS__GNEWS__API_KEY='"YOUR_GNEWS_KEY"'
+MONITORING__FREE_LIMITS__MEDIASTACK__REQUESTS='100'
+MONITORING__FREE_LIMITS__MEDIASTACK__PERIOD='"month"'
+MONITORING__FREE_LIMITS__MEDIASTACK__URL='"https://mediastack.com/pricing"'
+MONITORING__FREE_LIMITS__MEDIASTACK__NOTE='"Free: 100 calls/month"'
+MONITORING__FREE_LIMITS__MEDIASTACK__API_KEY='"YOUR_MEDIASTACK_KEY"'
+MONITORING__CUSTOM__INPUT_USD_PER_MILLION='null'
+MONITORING__CUSTOM__OUTPUT_USD_PER_MILLION='null'
+MONITORING__CUSTOM__USD_PER_MILLION_TOKENS='null'
+MONITORING__BACKUP_AI__INPUT_USD_PER_MILLION='null'
+MONITORING__BACKUP_AI__OUTPUT_USD_PER_MILLION='null'
+MONITORING__BACKUP_AI__USD_PER_MILLION_TOKENS='null'
+MONITORING__DAILY_AI_USD='0'
+MONITORING__MONTHLY_AI_USD='0'
+
+# web
+WEB__ENABLED='false'
+WEB__PORT='3000'
+WEB__HOST='"0.0.0.0"'
+WEB__DOMAIN='""'
+WEB__PASSWORD='"CHANGE_ME_ADMIN_PASSWORD"'
+WEB__AUTO_SSL='true'
+WEB__SSL_EMAIL='""'
+WEB__RANDOM_PORT='true'
+WEB__DUCKDNS__ENABLED='false'
+WEB__DUCKDNS__DOMAIN='""'
+WEB__DUCKDNS__TOKEN='""'
+WEB__DUCKDNS__INTERVAL_MINUTES='5'
+WEB__TELEGRAM_2FA='false'
+WEB__LOGIN_NOTIFICATIONS='true'
+
+# ai
+AI__PROVIDER='"custom"'
+AI__FORMAT='"rich_html"'
+
+# updates
+UPDATES__ENABLED='true'
+UPDATES__AUTOINSTALL='true'
+UPDATES__INTERVALSECONDS='60'
+UPDATES__REPOSITORY='"romanich237/NewsDigestBot"'
+UPDATES__BRANCH='"main"'
+
+# custom
+CUSTOM__ENABLED='true'
+CUSTOM__BASE_URL='"https://api.example.com/v1"'
+CUSTOM__API_KEY='"YOUR_CUSTOM_API_KEY"'
+CUSTOM__MODEL='"YOUR_CUSTOM_MODEL"'
+CUSTOM__TIMEOUT_MS='90000'
+CUSTOM__MAX_OUTPUT_TOKENS='8192'
+CUSTOM__TOKEN_PARAMETER='"max_tokens"'
+CUSTOM__TEMPERATURE='null'
+
+# backup_ai
+BACKUP_AI__ENABLED='false'
+BACKUP_AI__BASE_URL='""'
+BACKUP_AI__API_KEY='""'
+BACKUP_AI__MODEL='""'
+BACKUP_AI__TIMEOUT_MS='60000'
+BACKUP_AI__MAX_OUTPUT_TOKENS='8192'
+BACKUP_AI__TOKEN_PARAMETER='"max_tokens"'
+BACKUP_AI__TEMPERATURE='null'
+
+# setup
+SETUP__COMPLETED='false'
+
+# publication
+PUBLICATION__VK__ENABLED='false'
+PUBLICATION__VK__GROUP_ID='""'
+PUBLICATION__VK__TOKEN='""'
+PUBLICATION__VK__MAX_CHARS='4096'
+PUBLICATION__MASTODON__ENABLED='false'
+PUBLICATION__MASTODON__SERVER='"https://mastodon.social"'
+PUBLICATION__MASTODON__TOKEN='""'
+PUBLICATION__MASTODON__VISIBILITY='"public"'
+PUBLICATION__MASTODON__MAX_CHARS='500'
+PUBLICATION__MASTODON__AUTO_HASHTAGS='true'
+PUBLICATION__MASTODON__HASHTAG_COUNT='3'
+```
