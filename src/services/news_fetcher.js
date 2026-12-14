@@ -341,7 +341,11 @@ class NewsFetcher {
     const cfgApi=this.config.news_sources.mastodon_api;
     const cutoff=Date.now()-(this.config.digest.lookback_hours||48)*3600000;
     const extra=cfgApi?.enabled && (!cfgApi.fallback_only || primary.filter(x=>Date.parse(x.publishedAt)>=cutoff).length<this.config.digest.items_count) ? await this.fetchMastodonApi() : [];
-    const all = [...primary,...extra]
+    let aiNews=[];
+    if (primary.length+extra.length < this.config.digest.items_count) {
+      try { aiNews=await require("./ai_news_search").searchNews(this.config,this.tracker); } catch(error) { console.warn("[AI SEARCH]",error.response?.status||"Поиск недоступен"); }
+    }
+    const all = [...primary,...extra,...aiNews.filter(x=>this.isAllowed(x))]
       .filter(
         (x) =>
           Date.now() - new Date(x.publishedAt).getTime() <=

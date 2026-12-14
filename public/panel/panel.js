@@ -441,7 +441,7 @@ const META = {
 };
 const ENUMS = {
   "ai.provider": [
-    ["custom", "Свой API"],
+    ["custom", "Свой API"],["openai","ChatGPT (OpenAI)"],["gemini","Google Gemini"],
   ],
   "ai.format": [
     ["rich_html", "Расширенное оформление — таблицы и блоки"],
@@ -558,6 +558,9 @@ function renderField(key, value, parts, parent) {
     "Дополнительный параметр",
     "Дополнительная настройка. Значение сохраняется в конфигурации сервера.",
   ];
+  if (full === "ai.web_search") { if (!["openai","gemini"].includes(config.ai?.provider)) return; meta=["Поиск новостей в интернете","Дополнительный поиск при нехватке новостей. Может тарифицироваться отдельно; при включённом бюджете ИИ поиск отключается."]; }
+  if (full === "openai") meta=["ChatGPT (OpenAI)","Ключ с platform.openai.com и модель API."];
+  if (full === "gemini") meta=["Google Gemini","Ключ из Google AI Studio и модель API."];
   if (full === "telegram.max_post_chars") meta = ["Лимит публикации в Telegram","100–4096 видимых символов, включая подпись. Ограничение не влияет на другие соцсети."];
   if (full === "publication.vk.max_chars") meta = ["Лимит публикации ВКонтакте","100–4096 символов вместе со ссылкой на оригинал."];
   if (full === "publication.mastodon.max_chars") meta = ["Лимит публикации Mastodon","100–10000 символов вместе со ссылкой и хэштегами. Укажи не больше лимита своего сервера (обычно 500)."];
@@ -719,7 +722,7 @@ function renderField(key, value, parts, parent) {
       }
       setValue(parts, input.value);
       if (full === "ai.provider") {
-        const provider = "custom";
+        const provider = input.value;
         config[provider].enabled = true;
         show(current);
       }
@@ -752,6 +755,10 @@ function renderField(key, value, parts, parent) {
       option.append(box, node("span", {}, label));
       input.append(option);
     }
+  } else if (key === "note") {
+    input=node("textarea",{id,rows:3});
+    input.value=value||"";
+    input.oninput=()=>setValue(parts,input.value);
   } else if (Array.isArray(value)) {
     input = node("textarea", { id });
     input.value = value.join("\n");
@@ -887,6 +894,7 @@ const setupHints = [
 const basicFields = {
   telegram:["bot_token","allowed_user_ids","targets","footer_text","max_post_chars"],
   custom:["base_url","api_key","model","enabled"],
+  openai:["api_key","model"],gemini:["api_key","model"],ai:["provider","web_search","format"],
   digest:["mode","items_count","russia_focused","international","keywords","exclude_keywords"],
   schedule:["interval_min_minutes","interval_max_minutes","post_interval_min_minutes","post_interval_max_minutes","timezone"],
   news_sources:["rss_feeds","telegram"],
@@ -905,7 +913,7 @@ function fold(parent,title,key,initial=false) {
   return content;
 }
 function setupIssue() {
-  const t=config.telegram || {}, a=config.custom || {};
+  const t=config.telegram || {}, a=config[config.ai?.provider || "custom"] || {};
   const present=(key,value)=>secrets.has(key)||!!String(value||"").trim()&&!/^YOUR_/i.test(value);
   if (current==="telegram") {
     if(!present("telegram.bot_token",t.bot_token)) return "Введи токен бота из @BotFather.";
@@ -915,9 +923,9 @@ function setupIssue() {
     if(targets.some(x=>!String(x.chat_id||"").trim())) return "Заполни адрес каждого получателя или удали пустую карточку.";
   }
   if(current==="ai") {
-    if(!present("custom.api_key",a.api_key)) return "Введи ключ API модели.";
+    if(!present((config.ai?.provider || "custom")+".api_key",a.api_key)) return "Введи ключ API модели.";
     if(!a.model||/^YOUR_/i.test(a.model)) return "Укажи название модели.";
-    try { if(!["http:","https:"].includes(new URL(a.base_url).protocol)) throw Error(); } catch {return "Укажи корректный адрес API, начиная с https://.";}
+    try { if(config.ai?.provider==="custom" && !["http:","https:"].includes(new URL(a.base_url).protocol)) throw Error(); } catch {return "Укажи корректный адрес API, начиная с https://.";}
     if(a.enabled===false) return "Включи основную модель.";
   }
   return "";
@@ -966,13 +974,13 @@ function show(name) {
     name === "ai"
       ? [
           "ai",
-          "custom",
+          config.ai?.provider || "custom",
           "backup_ai",
         ]
       : section[3];
   for (const key of keys) {
     if (config[key] === undefined) continue;
-    if (setupRequired && key==="ai") continue;
+
     if (key==="backup_ai") {
       renderField(key,config[key],[key],fold($("fields"),"Резервная модель (необязательно)","backup-ai"));
     } else renderField(key, config[key], [key], $("fields"));
@@ -1001,7 +1009,7 @@ function show(name) {
       { type: "button", class: "secondary test-connection" },
       "Проверить модель",
     );
-    test.onclick = () => testLlm(test, "custom");
+    test.onclick = () => testLlm(test, config.ai?.provider || "custom");
     $("fields").append(test);
     if (config.backup_ai?.enabled) {
       const backupTest = node("button", {type: "button", class: "secondary test-connection"}, "Проверить резервную модель");
@@ -1100,6 +1108,7 @@ function renderApiStatistics(stats, fallback) {
       const bar=node("progress",{max:100,value:Math.min(100,100*q.used/q.limit)});
       row.append(bar);
     }
+    if(q.note) row.append(el("small","quota-note",q.note));
     quotas.append(row);
   }
   root.replaceChildren(totals,el("h3","","По сервисам"),list,el("h3","","Бюджет ИИ (UTC)"),budgets,el("h3","","Лимиты источников (UTC)"),quotas,el("p","api-stat-note","Расходы — расчёт по заданным ценам, а не баланс провайдера. "+(stats.unpriced?"Для некоторых моделей цена не задана. ":"")+"Лимиты считаются по локальным запросам бота."));
@@ -1306,7 +1315,7 @@ function renderRoute() {
       (k) => feeds[k]?.enabled,
     ).length,
     provider =
-      "custom",
+      config.ai?.provider || "custom",
     model = config[provider]?.model;
   const steps = [
     ["news", "Источники", `${rss} RSS · ${tg} TG · ${custom + apis} API / источников`],

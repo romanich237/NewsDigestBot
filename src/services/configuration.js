@@ -331,7 +331,7 @@ function validate(config, ready = false) {
     );
     number(proxySettings.timeout_ms, 1000, 60000, "Резервные прокси: таймаут");
   }
-  for (const key of ["custom", "backup_ai"]) {
+  for (const key of ["custom", "openai", "gemini", "backup_ai"]) {
     const cfg = config[key];
     if (!cfg) continue;
     if (key === "backup_ai") {
@@ -348,7 +348,7 @@ function validate(config, ready = false) {
   }
   const selected = config.ai.provider;
   fail(
-    ["custom"].includes(selected),
+    ["custom","openai","gemini"].includes(selected),
     "Выбери ИИ-провайдера",
   );
   if (selected === "custom" && config.custom?.base_url) {
@@ -364,7 +364,7 @@ function validate(config, ready = false) {
     86400,
     "Период проверки обновлений, секунды",
   );
-  for (const provider of ["custom", "backup_ai"])
+  for (const provider of ["custom", "openai", "gemini", "backup_ai"])
     for (const key of [
       "input_usd_per_million",
       "output_usd_per_million",
@@ -405,7 +405,7 @@ function validate(config, ready = false) {
     const hasSources = (sources.rss_feeds || []).length > 0 ||
       (sources.custom || []).some(x => x.enabled !== false) ||
       ["newsapi","gnews","mediastack","telegram","reddit","mastodon","mastodon_api","google_news"].some(key => sources[key]?.enabled === true);
-    fail(hasSources, "Добавь хотя бы один источник новостей");
+    fail(hasSources || (["openai","gemini"].includes(selected) && config.ai.web_search !== false), "Добавь хотя бы один источник новостей");
     for (const key of ["newsapi", "gnews", "mediastack"])
       if (config.news_sources[key]?.enabled)
         fail(
@@ -430,7 +430,7 @@ function validate(config, ready = false) {
     fail(llm.enabled !== false, "Выбранный ИИ-провайдер отключён");
     fail(!missing(llm.api_key), "Введи API-ключ выбранного ИИ-провайдера");
     fail(!missing(llm.model), "Укажи модель выбранного ИИ-провайдера");
-    if (selected === "custom") {
+    if (["custom","openai","gemini"].includes(selected)) {
       try {
         resolveLlm(config);
       } catch (e) {
@@ -459,6 +459,8 @@ function prepareConfig(example, current = {}) {
     };
     config.news_sources.rss_feeds = [...new Set(config.news_sources.rss_feeds.map(url => Object.hasOwn(replacements,url) ? replacements[url] : url))];
   }
+  const translatedNotes = {"Developer: 100 requests/day; development/testing only":"Тариф Developer: 100 запросов в сутки, только для разработки и тестирования.","Free: 100 requests/day; development/testing only":"Бесплатный тариф: 100 запросов в сутки, только для разработки и тестирования.","Free: 100 calls/month":"Бесплатный тариф: 100 запросов в месяц."};
+  for (const quota of Object.values(config.monitoring?.free_limits || {})) if (Object.hasOwn(translatedNotes,quota.note)) quota.note=translatedNotes[quota.note];
   if (missing(config.telegram.footer_text)) config.telegram.footer_text = "";
   for (const key of ["newsapi", "gnews", "mediastack"])
     if (missing(config.news_sources[key]?.api_key))

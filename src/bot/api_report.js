@@ -1,18 +1,18 @@
 const { escapeHtml } = require("../utils");
-const names = {custom:"Основная модель ИИ",backup_ai:"Резервная модель ИИ",newsapi:"NewsAPI",gnews:"GNews",mediastack:"Mediastack",telegram:"Telegram",rss:"RSS-ленты",reddit:"Reddit",mastodon:"Mastodon",mastodon_api:"Mastodon API",google_news:"Google Новости",unsplash:"Unsplash",vk:"ВКонтакте"};
+const names = {custom:"Свой API",openai:"ChatGPT (OpenAI)",gemini:"Google Gemini",backup_ai:"Резервная модель ИИ",newsapi:"NewsAPI",gnews:"GNews",mediastack:"Mediastack",telegram:"Telegram",rss:"RSS-ленты",reddit:"Reddit",mastodon:"Mastodon",mastodon_api:"Mastodon API",google_news:"Google Новости",unsplash:"Unsplash",vk:"ВКонтакте"};
 const name = service => names[service] || service;
 const number = value => Number(value || 0).toLocaleString("ru-RU");
 const money = value => Number(value || 0).toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:8});
 function statistics(config, tracker) {
   const services = tracker.month().map(row => {
-    const ai = ["custom","backup_ai"].includes(row.service);
+    const ai = ["custom","openai","gemini","backup_ai"].includes(row.service);
     const rate = config.monitoring?.[row.service] || {};
     const priced = ai && (Number(rate.usd_per_million_tokens)>0 || Number(rate.input_usd_per_million)>0 || Number(rate.output_usd_per_million)>0);
     return {...row,name:name(row.service),ai,priced};
   });
   const budget = tracker.budgetStatus();
   const quotas = Object.entries(config.monitoring?.free_limits || {}).map(([service,limit]) => ({
-    name:name(service),period:limit.period,limit:Number(limit.requests)||0,used:tracker.quotaUsage(service,limit.period)
+    name:name(service),period:limit.period,note:limit.note||"",limit:Number(limit.requests)||0,used:tracker.quotaUsage(service,limit.period)
   }));
   const totals = services.reduce((out,s) => {
     out.requests += Number(s.requests)||0;

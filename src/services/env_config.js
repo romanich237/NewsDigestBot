@@ -5,8 +5,8 @@ const { parseEnv } = require("util");
 function normalizeConfig(config) {
   // Remove obsolete DNS integration from existing configurations.
   if (config.web && typeof config.web === "object") delete config.web.duckdns;
-  config.ai = { ...config.ai, provider: "custom" };
-  const sections = new Set(["telegram", "news_sources", "digest", "images", "network", "schedule", "monitoring", "web", "ai", "updates", "custom", "backup_ai", "publication", "setup"]);
+  config.ai = { ...config.ai, provider: ["custom","openai","gemini"].includes(config.ai?.provider)?config.ai.provider:"custom" };
+  const sections = new Set(["telegram", "news_sources", "digest", "images", "network", "schedule", "monitoring", "web", "ai", "updates", "custom", "openai", "gemini", "backup_ai", "publication", "setup"]);
   for (const key of Object.keys(config).filter(key => !sections.has(key))) {
     delete config[key];
     if (config.monitoring) {
@@ -15,7 +15,7 @@ function normalizeConfig(config) {
     }
   }
   if (config.monitoring) {
-    for (const key of Object.keys(config.monitoring)) if (!["currency", "custom", "backup_ai", "daily_ai_usd", "monthly_ai_usd", "free_limits"].includes(key)) delete config.monitoring[key];
+    for (const key of Object.keys(config.monitoring)) if (!["currency", "custom", "openai", "gemini", "backup_ai", "daily_ai_usd", "monthly_ai_usd", "free_limits"].includes(key)) delete config.monitoring[key];
     if (config.monitoring.free_limits) for (const key of Object.keys(config.monitoring.free_limits)) if (!["newsapi", "gnews", "mediastack", "custom"].includes(key)) delete config.monitoring.free_limits[key];
   }
   return config;

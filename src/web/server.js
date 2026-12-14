@@ -207,7 +207,7 @@ function createWebServer(context) {
         if (data.activate === true && config.setup?.completed !== true) {
           rateLimitTest(tests, token);
           await testTelegram(next.telegram.bot_token);
-          await testLlm(next, "custom");
+          await testLlm(next, next.ai.provider);
         }
         const previousPassword = session.password;
         const oldPanelPassword = config.web.password;
@@ -240,7 +240,7 @@ function createWebServer(context) {
         rateLimitTest(tests, token);
         const data = await body(req);
         const next = merge(config, preserveSecrets(config, data.config || {}));
-        return send(200, await testLlm(next, data.provider || "custom"));
+        return send(200, await testLlm(next, data.provider || next.ai.provider));
       }
       if (url.pathname === "/api/run" && req.method === "POST") {
         if (config.setup?.completed !== true) return send(403, {error:"Сначала заверши первоначальную настройку"});

@@ -376,3 +376,5 @@
 .sample-presets button { flex:1 0 auto; min-width:40px; min-height:36px; padding:6px 10px; font-variant-numeric:tabular-nums; }
 .sample-presets button.selected, [data-theme="dark"] .sample-presets button.selected { background:var(--soft); border-color:var(--accent); color:var(--text); font-weight:700; }
 @media(max-width:760px){.sample-presets button{min-height:44px;}}
+
+.api-quota-row .quota-note{grid-column:1/-1;color:var(--muted);font-size:12px;line-height:1.5;overflow-wrap:anywhere;}

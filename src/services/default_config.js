@@ -154,21 +154,21 @@ module.exports = () => ({
         "requests": 100,
         "period": "day",
         "url": "https://newsapi.org/pricing",
-        "note": "Developer: 100 requests/day; development/testing only",
+        "note": "Тариф Developer: 100 запросов в сутки, только для разработки и тестирования.",
         "api_key": "YOUR_NEWSAPI_KEY"
       },
       "gnews": {
         "requests": 100,
         "period": "day",
         "url": "https://gnews.io/pricing",
-        "note": "Free: 100 requests/day; development/testing only",
+        "note": "Бесплатный тариф: 100 запросов в сутки, только для разработки и тестирования.",
         "api_key": "YOUR_GNEWS_KEY"
       },
       "mediastack": {
         "requests": 100,
         "period": "month",
         "url": "https://mediastack.com/pricing",
-        "note": "Free: 100 calls/month",
+        "note": "Бесплатный тариф: 100 запросов в месяц.",
         "api_key": "YOUR_MEDIASTACK_KEY"
       }
     },
@@ -182,6 +182,8 @@ module.exports = () => ({
       "output_usd_per_million": null,
       "usd_per_million_tokens": null
     },
+    "openai": {"input_usd_per_million":null,"output_usd_per_million":null,"usd_per_million_tokens":null},
+    "gemini": {"input_usd_per_million":null,"output_usd_per_million":null,"usd_per_million_tokens":null},
     "daily_ai_usd": 0,
     "monthly_ai_usd": 0
   },
@@ -199,6 +201,7 @@ module.exports = () => ({
   },
   "ai": {
     "provider": "custom",
+    "web_search": true,
     "format": "rich_html"
   },
   "updates": {
@@ -218,6 +221,8 @@ module.exports = () => ({
     "token_parameter": "max_tokens",
     "temperature": null
   },
+  "openai": {"enabled":true,"api_key":"","model":"gpt-5-mini","timeout_ms":90000,"max_output_tokens":8192},
+  "gemini": {"enabled":true,"api_key":"","model":"gemini-2.5-flash","timeout_ms":90000,"max_output_tokens":8192},
   "backup_ai": {
     "enabled": false,
     "base_url": "",

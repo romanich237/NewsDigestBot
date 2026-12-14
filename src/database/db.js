@@ -156,7 +156,7 @@ class AppDatabase {
   }
 
   aiSpend(since) {
-    return this.db.prepare("SELECT COALESCE(SUM(estimated_usd),0) AS total FROM api_usage WHERE service IN ('custom','backup_ai') AND operation = 'generate' AND created_at >= ?").get(since).total;
+    return this.db.prepare("SELECT COALESCE(SUM(estimated_usd),0) AS total FROM api_usage WHERE service IN ('custom','openai','gemini','backup_ai') AND operation = 'generate' AND created_at >= ?").get(since).total;
   }
 
   requestsSince(service, since) {

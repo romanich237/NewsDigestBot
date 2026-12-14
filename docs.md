@@ -274,3 +274,7 @@ PUBLICATION__MASTODON__HASHTAG_COUNT='3'
 ### Лимиты публикаций
 
 Telegram — `TELEGRAM__MAX_POST_CHARS` (100–4096), ВКонтакте — `PUBLICATION__VK__MAX_CHARS` (100–4096), Mastodon — `PUBLICATION__MASTODON__MAX_CHARS` (100–10000, с учётом ограничения сервера). Лимиты независимы; старый общий лимит переносится в Telegram.
+
+### Готовые модели ИИ
+
+`AI__PROVIDER` — custom, openai или gemini. Для официальных API укажи `OPENAI__API_KEY` / `GEMINI__API_KEY` и соответствующий `MODEL`. `AI__WEB_SEARCH` включает дополнительный поиск при недостатке новостей. Поиск может иметь отдельную плату; при включённом бюджете он отключается. Принимаются только ссылки из метаданных поискового инструмента.
