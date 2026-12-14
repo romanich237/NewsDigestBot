@@ -2,6 +2,7 @@ const fs = require("fs");
 const { writeEnv, normalizeConfig } = require("./env_config");
 const path = require("path");
 const { resolveLlm } = require("./llm_config");
+const { normalizeChannel } = require("./telegram_source");
 const { updateSettings } = require("./auto_updater");
 const { validChatId } = require("../../scripts/configure_telegram");
 const { sanitizeTelegramHtml } = require("./post_format");
@@ -205,6 +206,20 @@ function validate(config, ready = false) {
       config.news_sources.rss_feeds.every(http),
     "RSS: укажи HTTP(S)-адреса лент",
   );
+  const tgSources = config.news_sources.telegram;
+  if (tgSources) {
+    fail(typeof tgSources.enabled === "boolean", "Telegram-источники: выбери да или нет");
+    fail(Array.isArray(tgSources.channels) && tgSources.channels.length <= 30, "Telegram: укажи не более 30 каналов");
+    if (Array.isArray(tgSources.channels)) {
+      for (const channel of tgSources.channels) {
+        try { normalizeChannel(channel); }
+        catch { errors.push("Telegram: неверный адрес публичного канала"); }
+      }
+      if (tgSources.enabled) fail(tgSources.channels.length > 0, "Telegram: добавь хотя бы один канал");
+    }
+    number(tgSources.max_posts, 1, 20, "Telegram: публикаций на канал");
+    number(tgSources.timeout_ms, 1000, 30000, "Telegram: таймаут");
+  }
   const newsApiCategories = new Set([
     "business",
     "entertainment",

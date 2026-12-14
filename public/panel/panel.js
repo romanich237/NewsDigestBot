@@ -30,7 +30,7 @@ const SECTIONS = [
   [
     "news",
     "Источники новостей",
-    "RSS работает без API-ключа. Новостные API включай только при наличии ключа. У каждого источника свои ограничения; необязательно подключать все сразу.",
+    "RSS и публичные Telegram-каналы работают без API-ключа. Новостные API включай только при наличии ключа. У каждого источника свои ограничения; необязательно подключать все сразу.",
     ["news_sources"],
   ],
   [
@@ -162,6 +162,14 @@ const META = {
   news_sources: [
     "Источники",
     "Бот получает описания из RSS и API; полные тексты по произвольным ссылкам автоматически не скачиваются.",
+  ],
+  channels: [
+    "Публичные Telegram-каналы",
+    "По одному на строку: @канал или https://t.me/s/канал. До 30 каналов.",
+  ],
+  max_posts: [
+    "Публикаций на канал",
+    "Количество последних текстовых публикаций (1–20).",
   ],
   rss_feeds: [
     "RSS-ленты",
@@ -505,6 +513,7 @@ function renderField(key, value, parts, parent) {
     key.replace(/_/g, " "),
     "Дополнительная настройка. Значение сохраняется в конфигурации сервера.",
   ];
+  if (full === "news_sources.telegram") meta = ["Telegram-каналы", "Парсинг публичных веб-страниц t.me/s без аккаунта и API-ключа."];
   if (key === "type" && parts[0] === "news_sources")
     meta = [
       "Формат источника",
@@ -1019,6 +1028,7 @@ window.addEventListener("beforeunload", (event) => {
 function renderRoute() {
   const feeds = config.news_sources || {},
     rss = feeds.rss_feeds?.length || 0,
+    tg = feeds.telegram?.enabled ? feeds.telegram.channels?.length || 0 : 0,
     custom = (feeds.custom || []).filter((x) => x.enabled !== false).length,
     apis = ["newsapi", "gnews", "mediastack"].filter(
       (k) => feeds[k]?.enabled,
@@ -1027,7 +1037,7 @@ function renderRoute() {
       "custom",
     model = config[provider]?.model;
   const steps = [
-    ["news", "Источники", `${rss} RSS · ${custom + apis} API / источников`],
+    ["news", "Источники", `${rss} RSS · ${tg} TG · ${custom + apis} API / источников`],
     ["ai", "Обработка ИИ", model || "Выбери модель"],
     [
       "telegram",

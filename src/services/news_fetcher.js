@@ -2,6 +2,7 @@ const axios = require("axios");
 const Parser = require("rss-parser");
 const path = require("path");
 const ProxyPool = require("./proxy_pool");
+const { normalizeChannel, fetchChannel } = require("./telegram_source");
 const {
   getByPath,
   validHttpUrl,
@@ -248,13 +249,36 @@ class NewsFetcher {
     }
     return out;
   }
+  async fetchTelegram() {
+    const settings = this.config.news_sources.telegram;
+    if (!settings?.enabled) return [];
+    const channels = [...new Set((settings.channels || []).map(normalizeChannel))];
+    const out = [];
+    // Limit parallel requests to avoid excessive traffic.
+    for (let i = 0; i < channels.length; i += 3) {
+      const results = await Promise.all(channels.slice(i, i + 3).map(async channel => {
+        try {
+          const posts = await fetchChannel(channel, settings.max_posts, settings.timeout_ms);
+          this.tracker?.trackHttp("telegram", "news.fetch");
+          if (!posts.length) console.warn("[TG SOURCE] @" + channel + ": нет доступных текстовых публикаций");
+          return posts.filter(post => this.isAllowed(post));
+        } catch (error) {
+          console.error("[TG SOURCE] @" + channel + ": " + (error.response?.status ? "HTTP " + error.response.status : "не удалось получить канал"));
+          return [];
+        }
+      }));
+      out.push(...results.flat());
+    }
+    return out;
+  }
   async fetchAll() {
-    const [rss, api, custom] = await Promise.all([
+    const [rss, api, custom, telegram] = await Promise.all([
       this.fetchRss(),
       this.fetchNewsApi(),
       this.fetchCustom(),
+      this.fetchTelegram(),
     ]);
-    const all = [...rss, ...api, ...custom]
+    const all = [...rss, ...api, ...custom, ...telegram]
       .filter(
         (x) =>
           Date.now() - new Date(x.publishedAt).getTime() <=
