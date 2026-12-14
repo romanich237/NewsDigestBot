@@ -146,7 +146,7 @@ async function main() {
       throw new Error("Бот занят или не настроен. Попробуй позже.");
     activeRuns++;
     try {
-      const all = await fetcher.fetchAll();
+      const all = await fetcher.fetchAll(true);
       const fresh = db.filterUnpublished(all, config.digest.dedup_similarity || 0.86, jaccard, config.digest.memory_days || 30, true);
       if (!fresh.length) throw new Error("Новых непоказанных новостей пока нет. Попробуй позже.");
       const item = (await fetcher.enrichArticles(fresh.slice(0,1)))[0];

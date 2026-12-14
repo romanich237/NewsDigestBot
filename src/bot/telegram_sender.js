@@ -133,7 +133,8 @@ class TelegramSender {
   }
   async replyApiReport(ctx) {
     const report = String(await this.onApi());
-    await ctx.reply(report, { parse_mode: "HTML", disable_web_page_preview: true });
+    const options={parse_mode:"HTML",disable_web_page_preview:true};
+    try {await ctx.reply(premiumHtml(report),options);} catch(error) {if(error.response?.error_code!==400)throw error;await ctx.reply(report,options);}
   }
   settingsText() {
     const d = this.config.digest || {},
@@ -212,11 +213,11 @@ class TelegramSender {
     const run = async (ctx) => {
       try {
         if (ctx.chat.type !== "private") return ctx.reply("Открой личный чат с ботом.");
-        await ctx.reply("Подбираю одну новость…");
+        await ctx.reply("🔎 Подбираю одну новость…");
         await this.showManualPreview(ctx);
       } catch (e) {
         console.error(e);
-        await ctx.reply(`Ошибка: ${e.message}`);
+        await ctx.reply(`⚠️ Ошибка: ${e.message}`);
       }
     };
     this.bot.command("preview", run);
@@ -256,7 +257,7 @@ class TelegramSender {
         await this.onRejectPreview(preview.entry);
         this.manualPreviews.delete(id);
         await ctx.answerCbQuery("Отменено");
-        await ctx.editMessageText("Новость отклонена. В следующих выпусках она не появится.").catch(()=>{});
+        await ctx.editMessageText("❌ Новость отклонена. В следующих выпусках она не появится.").catch(()=>{});
         return;
       }
       preview.busy = true;
@@ -264,7 +265,7 @@ class TelegramSender {
       try {
         const result = await this.onPublishPreview(preview.entry);
         this.manualPreviews.delete(id);
-        await ctx.editMessageText("Новость опубликована. Каналов: " + result.sent + (result.failed ? ". Не удалось отправить: " + result.failed : "")).catch(()=>{});
+        await ctx.editMessageText("✅ Новость опубликована. Каналов: " + result.sent + (result.failed ? ". Не удалось отправить: " + result.failed : "")).catch(()=>{});
       } catch (error) {
         preview.busy = false;
         await ctx.reply(error.message);
@@ -503,7 +504,7 @@ class TelegramSender {
     if (!channels.length) return;
     const id = require("crypto").randomBytes(8).toString("hex");
     this.manualPreviews.set(id, {entry, user:String(ctx.from.id), chat:ctx.chat.id, expires:Date.now()+30*60000, busy:false});
-    await ctx.reply("Опубликовать эту новость в подключённых Telegram-каналах ("+channels.length+")?", Markup.inlineKeyboard([
+    await ctx.reply("📰 Опубликовать эту новость в подключённых Telegram-каналах ("+channels.length+")?", Markup.inlineKeyboard([
       [Markup.button.callback("✅ Опубликовать", "manual_yes_"+id)],
       [Markup.button.callback("❌ Не публиковать", "manual_no_"+id)]
     ]));

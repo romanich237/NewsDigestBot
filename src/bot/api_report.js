@@ -30,8 +30,8 @@ function report(config,tracker) {
     lines.push("", "<b>"+escapeHtml(row.name)+"</b>", "Запросов: <b>"+number(row.requests)+"</b>");
     if(row.ai) lines.push("Входящие токены: "+number(row.prompt_tokens),"Исходящие токены: "+number(row.completion_tokens),row.priced?"Расходы: $"+money(row.estimated_usd)+" / "+money(row.estimated_rub)+" ₽":"Стоимость не настроена");
   }
-  lines.push("","<b>Бюджет ИИ (UTC)</b>","Сегодня: $"+money(s.budget.day)+" / "+(s.budget.dayLimit?"$"+money(s.budget.dayLimit):"без лимита"),"В этом месяце: $"+money(s.budget.month)+" / "+(s.budget.monthLimit?"$"+money(s.budget.monthLimit):"без лимита"));
-  if(s.quotas.length) lines.push("","<b>Лимиты источников</b>");
+  lines.push("","<b>💳 Бюджет ИИ (UTC)</b>","Сегодня: $"+money(s.budget.day)+" / "+(s.budget.dayLimit?"$"+money(s.budget.dayLimit):"без лимита"),"В этом месяце: $"+money(s.budget.month)+" / "+(s.budget.monthLimit?"$"+money(s.budget.monthLimit):"без лимита"));
+  if(s.quotas.length) lines.push("","<b>📊 Лимиты источников</b>");
   for(const q of s.quotas) lines.push(escapeHtml(q.name)+": "+(q.used===null?"нет данных":number(q.used))+" / "+(q.limit?number(q.limit):"—")+" ("+({day:"сутки",month:"месяц",provider:"по тарифу"}[q.period]||"по тарифу")+")");
   lines.push("","Расходы рассчитаны по заданным тарифам. Это не баланс API. Нулевые расходы не означают бесплатный доступ.");
   return lines.join("\n");

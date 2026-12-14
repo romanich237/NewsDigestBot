@@ -17,6 +17,9 @@ const {
 class NewsFetcher {
   constructor(config, tracker, db) {
     this.db=db;
+    this.providerCursor=0;
+    this.categoryCursor=new Map();
+    this.apiBusy=false;
     this.config = config;
     this.tracker = tracker;
     this.parser = new Parser({ timeout: 15000 });
@@ -130,16 +133,36 @@ class NewsFetcher {
     return list;
   }
   async fetchNewsApi() {
-    const out = [];
-    for (const cfg of this.providerList()) {
-      if (!cfg.api_key || String(cfg.api_key).startsWith("YOUR_")) continue;
-      try {
-        out.push(...(await limited(() => this.fetchProvider(cfg))));
-      } catch (e) {
-        console.error(`[NEWS API:${cfg.provider}] ${e.message}`);
-      }
-    }
-    return out;
+    if(this.apiBusy)return [];
+    this.apiBusy=true;
+    try {
+      const providers=this.providerList().filter(cfg=>cfg.api_key&&!String(cfg.api_key).startsWith("YOUR_"));
+      const cu=this.config.news_sources.currents;
+      if(cu?.enabled&&cu.api_key&&!/^YOUR_/.test(cu.api_key))providers.push({...cu,provider:"currents"});
+      if(!providers.length)return [];
+      const now=new Date();
+      const ranked=providers.map((cfg,i)=>{
+        const quota=this.config.monitoring?.free_limits?.[cfg.provider];
+        const period=quota?.period==="month"?"month":"day";
+        const cap=Number(quota?.requests)||({newsapi:100,gnews:100,mediastack:100,currents:250}[cfg.provider]||100);
+        const used=this.tracker?.quotaUsage(cfg.provider,period,now)||0;
+        const start=period==="month"?Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),1):Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate());
+        const end=period==="month"?Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+1,1):start+86400000;
+        const allowance=Math.max(1,Math.ceil(cap*(now.getTime()-start)/(end-start)));
+        return {cfg,used,cap,allowance,i};
+      }).filter(x=>x.used<x.cap&&x.used<x.allowance).sort((a,b)=>a.used/a.cap-b.used/b.cap||((a.i-this.providerCursor+providers.length)%providers.length)-((b.i-this.providerCursor+providers.length)%providers.length));
+      if(!ranked.length)return [];
+      const {cfg,i}=ranked[0];
+      this.providerCursor=(i+1)%providers.length;
+      if(cfg.provider==="currents")return await require("./extra_news_sources").currents(this.config,this.tracker);
+      const cats=cfg.categories?.length?cfg.categories:[null];
+      const cursor=this.categoryCursor.get(cfg.provider)||0;
+      this.categoryCursor.set(cfg.provider,(cursor+1)%cats.length);
+      return await limited(()=>this.fetchProvider({...cfg,categories:[cats[cursor%cats.length]]}));
+    } catch(e) {
+      console.warn("[NEWS API]",e.response?.status||"Ошибка подключения");
+      return [];
+    } finally {this.apiBusy=false;}
   }
   async fetchProvider(cfg) {
     const p = String(cfg.provider || "newsapi").toLowerCase();
@@ -174,11 +197,8 @@ class NewsFetcher {
         if (category) params.categories = category;
       }
       try {
-        const r = await this.withRetry(() =>
-          axios.get(endpoint, { params, timeout: 20000 }),
-        );
-        if (this.tracker)
-          this.tracker.trackHttp(p, `news.fetch.${category || "all"}`);
+        this.tracker?.trackHttp(p, `news.fetch.${category || "all"}`);
+        const r = await axios.get(endpoint, { params, timeout: 20000 });
         const body = r.data || {};
         const items = body.articles || body.results || body.data || [];
         out.push(
@@ -200,7 +220,7 @@ class NewsFetcher {
             .filter((x) => this.isAllowed(x)),
         );
       } catch (e) {
-        console.error(`[NEWS API:${p}:${category || "all"}] ${e.message}`);
+        console.error(`[NEWS API:${p}:${category || "all"}] ${e.response?.status || "Ошибка подключения"}`);
       }
     }
     return out;
@@ -327,25 +347,26 @@ class NewsFetcher {
       return [];
     }
   }
-  async fetchAll() {
-    const [rss, api, custom, telegram, reddit, mastodon, googleNews] = await Promise.all([
-      this.fetchRss(),
-      this.fetchNewsApi(),
-      this.fetchCustom(),
-      this.fetchTelegram(),
-      this.fetchSocial("reddit"),
-      this.fetchSocial("mastodon"),
-      this.fetchSocial("google_news"),
-    ]);
-    const extraSources=require("./extra_news_sources");
-    const safe=async name=>{try{return (await extraSources[name](this.config,this.tracker)).filter(item=>this.isAllowed(item));}catch(error){console.warn("[NEWS SOURCE]",name,error.response?.status||"ошибка подключения");return [];}};
-    const [hn,cu]=await Promise.all([safe("hackerNews"),safe("currents")]);
-    const primary=[...rss,...api,...custom,...telegram,...reddit,...mastodon,...googleNews,...hn,...cu];
+  async fetchAll(includePreviews=false) {
+    const cfg=this.config.digest;
+    const cutoffTime=Date.now()-(cfg.lookback_hours||48)*3600000;
+    const fresh=items=>{
+      const recent=items.filter(x=>Date.parse(x.publishedAt)>=cutoffTime&&Date.parse(x.publishedAt)<=Date.now()+300000);
+      return this.db?.filterUnpublished(recent,cfg.dedup_similarity||0.86,require("../utils").jaccard,cfg.memory_days||30,includePreviews)||recent;
+    };
+    const telegram=await this.fetchTelegram();
+    const need=Math.max(1,cfg.items_count||1);
+    if(!cfg.verify_sources&&fresh(telegram).length>=need)return editorial(fresh(telegram),{...cfg,merge_similarity:cfg.dedup_similarity});
+    const [rss,custom,reddit,mastodon,googleNews]=await Promise.all([this.fetchRss(),this.fetchCustom(),this.fetchSocial("reddit"),this.fetchSocial("mastodon"),this.fetchSocial("google_news")]);
+    let hn=[];
+    try {hn=await require("./extra_news_sources").hackerNews(this.config,this.tracker);}catch(e){console.warn("[HACKER NEWS]",e.response?.status||"Ошибка подключения");}
+    const primary=[...telegram,...rss,...custom,...reddit,...mastodon,...googleNews,...hn.filter(x=>this.isAllowed(x))];
+    if(cfg.verify_sources||fresh(primary).length<need)primary.push(...(await this.fetchNewsApi()).filter(x=>this.isAllowed(x)));
     const cfgApi=this.config.news_sources.mastodon_api;
     const cutoff=Date.now()-(this.config.digest.lookback_hours||48)*3600000;
-    const extra=cfgApi?.enabled && (!cfgApi.fallback_only || primary.filter(x=>Date.parse(x.publishedAt)>=cutoff).length<this.config.digest.items_count) ? await this.fetchMastodonApi() : [];
+    const extra=cfgApi?.enabled && (!cfgApi.fallback_only || fresh(primary).length<need) ? await this.fetchMastodonApi() : [];
     let aiNews=[];
-    if (primary.length+extra.length < this.config.digest.items_count) {
+    if (fresh([...primary,...extra]).length < need) {
       try { aiNews=await require("./ai_news_search").searchNews(this.config,this.tracker); } catch(error) { console.warn("[AI SEARCH]",error.response?.status||"Поиск недоступен"); }
     }
     const all = [...primary,...extra,...aiNews.filter(x=>this.isAllowed(x))]
@@ -355,8 +376,7 @@ class NewsFetcher {
           (this.config.digest.lookback_hours || 48) * 3600 * 1000,
       )
       .sort((a, b) => new Date(b.publishedAt) - new Date(a.publishedAt));
-    const cfg=this.config.digest;
-    const filtered=editorial(all,{...cfg,merge_similarity:cfg.merge_news||cfg.verify_sources?cfg.merge_similarity:cfg.dedup_similarity});
+    const filtered=editorial(fresh(all),{...cfg,merge_similarity:cfg.merge_news||cfg.verify_sources?cfg.merge_similarity:cfg.dedup_similarity});
     return filtered;
   }
 }
