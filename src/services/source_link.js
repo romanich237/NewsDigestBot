@@ -46,25 +46,31 @@ function linkedTitle(title, url, suggested, enabled = true) {
 }
 function linkBody(html, title, url, suggested, enabled = true) {
   const $ = cheerio.load(html, {}, false);
-  if (!enabled || !validHttpUrl(url)) return $.html();
-  const word = anchorWord(title, suggested);
-  let inserted = false;
-  function walk(el) {
-    if (inserted || ["a","code","pre","tg-emoji"].includes(el.name)) return;
-    for (const child of [...(el.children || [])]) {
-      if (inserted) break;
-      if (child.type === "text" && word) {
-        const tokens = [...child.data.matchAll(/[\p{L}\p{M}]+(?:-[\p{L}\p{M}]+)*/gu)];
-        const token = tokens.find(t=>t[0]===word);
-        if (token) {
-          const offset=token.index;
-          $(child).replaceWith(escapeHtml(child.data.slice(0,offset))+'<a href="'+escapeHtml(url)+'">'+escapeHtml(word)+'</a>'+escapeHtml(child.data.slice(offset+word.length)));
-          inserted=true;
-        }
-      } else walk(child);
+  const normalize = value => String(value || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
+  const first = $.root().contents().toArray().find(node => node.type !== "comment" && (node.type !== "text" || node.data.trim()));
+  let headline = title;
+  if (first && /^h[1-6]$/.test(first.name || "")) {
+    // Prefer the actual editorial headline rather than prepend a second one.
+    headline = $(first).text().trim() || title;
+    $(first).remove();
+  } else if (first && ["b","strong","p","div"].includes(first.name)) {
+    const value = $(first).text().trim();
+    const boldOnly = ["b","strong"].includes(first.name) || ($(first).children("b,strong").length === 1 && normalize($(first).children("b,strong").text()) === normalize(value));
+    if (normalize(value) === normalize(title) || (boldOnly && value.length <= 220 && !/[.!?]$/.test(value))) {
+      headline = value || title;
+      $(first).remove();
     }
+  } else if (first?.type === "text") {
+    const lines = first.data.split("\n");
+    if (normalize(lines[0]) === normalize(title)) first.data = lines.slice(1).join("\n").trimStart();
   }
-  walk($.root()[0]);
-  return inserted ? $.html() : '<b>'+linkedTitle(title,url,suggested,true)+'</b>\n\n'+$.html();
+  // Remove another leading exact duplicate if the model supplied one.
+  for (const node of $.root().contents().toArray()) {
+    if (node.type === "text" && !node.data.trim()) continue;
+    if (["b","strong","p","div","h1","h2","h3","h4","h5","h6"].includes(node.name) && [normalize(headline),normalize(title)].includes(normalize($(node).text()))) $(node).remove();
+    else break;
+  }
+  const body = $.html().trim().replace(/^(?:<br\s*\/?>(?:\s|\n)*)+/i,"");
+  return '<b>'+linkedTitle(headline,url,suggested,enabled)+'</b>'+(body?'\n\n'+body:'');
 }
 module.exports = {removeAttribution,cleanBody,linkedTitle,linkBody};
