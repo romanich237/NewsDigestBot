@@ -3,7 +3,7 @@ const cheerio = require("cheerio");
 const { randomUUID, createHash } = require("crypto");
 const { publicAgent } = require("./social_sources");
 const { quietNow, intervalMs } = require("./publication_pacer");
-const { bodyFor } = require("./post_format");
+const { bodyFor, completePrefix } = require("./post_format");
 const { removeAttribution, cleanBody, linkBody } = require("./source_link");
 const { validHttpUrl } = require("../utils");
 
@@ -52,7 +52,12 @@ function textFor(entry, config, max, tags = []) {
   const suffix = Array.from(tail);
   if (suffix.length >= max) throw new Error("Ссылка превышает лимит публикации");
   const chars = Array.from(body), room = max-suffix.length;
-  return (chars.length > room ? chars.slice(0,room-1).join("").trimEnd()+"…" : body)+tail;
+  if(chars.length<=room)return body+tail;
+  const titleRoom=Array.from(title).length;
+  if(titleRoom>room)throw new Error("Заголовок не помещается в лимит площадки");
+  const rest=body.startsWith(title)?body.slice(title.length).trimStart():body;
+  const shortened=completePrefix(rest,Math.max(0,room-title.length-2));
+  return title+(shortened?"\n\n"+shortened:"")+tail;
 }
 async function send(target, row) {
   const opts = {timeout:20000,maxRedirects:0,maxContentLength:1048576,proxy:false,httpsAgent:publicAgent};
@@ -92,7 +97,9 @@ class SocialPublisher {
             while (tail.length && Array.from("\n\n"+tail.join("\n\n")).length >= target.cfg.max_chars) tail.pop();
             const suffix = tail.length ? "\n\n"+tail.join("\n\n") : "";
             const chars = Array.from(sections.join("\n\n")), room = target.cfg.max_chars-Array.from(suffix).length;
-            row.body = (chars.length > room ? chars.slice(0,room-1).join("").trimEnd()+"…" : chars.join(""))+suffix;
+            const shortened=completePrefix(chars.join(""),room);
+            if(!shortened)throw new Error("Публикация не помещается в новый лимит");
+            row.body=shortened+suffix;
           }
           await send(target,row);
           this.db.finishSocial(row.id);

@@ -2,6 +2,8 @@ const {
   bodyFor,
   limitPost,
   telegramLimit,
+  footerTail,
+  completePrefix,
   visibleLength,
   sendFormatted,
   sanitizeTelegramHtml,
@@ -63,23 +65,7 @@ class TelegramSender {
     return sanitizeTelegramHtml(this.cfg.footer_text || "", 800);
   }
   formatNews(entry) {
-    const source = entry.item.source;
-    const url = entry.item.url;
-    const telegramSource = isTelegramSource(entry.item);
-    const cleanText = value => {
-      const text = removeAttribution(value, source);
-      return telegramSource ? stripTelegramSourceText(text) : text;
-    };
-    const title = cleanText(entry.title || entry.item.title);
-    const summary = cleanText(entry.summary || entry.item.description || "");
-    const showSource = this.digestCfg.show_source !== false && !telegramSource;
-    const raw = bodyFor(entry, this.config);
-    if (raw) {
-      const cleaned = cleanBody(raw, source, url, telegramSource);
-      if (visibleLength(cleaned.trim()) > 0) return linkBody(cleaned, title, url, entry.source_anchor, showSource);
-    }
-    const heading = "<b>" + linkedTitle(title, url, entry.source_anchor, showSource) + "</b>";
-    return [heading, summary !== title ? escapeHtml(summary) : ""].filter(Boolean).join("\n\n");
+    return require("../services/news_format").formatNews(entry,this.config);
   }
   formatDigest(items) {
     const lines = items.map(entry => this.formatNews(entry));
@@ -88,13 +74,11 @@ class TelegramSender {
     return footer ? body + (/^\n/.test(footer) ? "" : "\n\n") + footer : body;
   }
   formatSingle(item, idx) {
-    const body = this.formatNews(item);
-    const footer = this.footer();
-    const tail = footer ? (/^\n/.test(footer) ? "" : "\n\n") + footer : "";
-    const maximum = telegramLimit(this.config);
-    const budget = maximum - visibleLength(tail);
-    if (budget < 1) return limitPost(body, maximum);
-    return (maximum ? limitPost(body,budget) : body) + tail;
+    const body=this.formatNews(item);
+    const tail=footerTail(this.config);
+    const maximum=telegramLimit(this.config);
+    if(visibleLength(body+tail)>maximum) throw new Error("Новость не помещается в лимит Telegram. Текст не будет обрезан.");
+    return body+tail;
   }
   async sendImage(item, chatId) {
     const image = await this.images.find(item);

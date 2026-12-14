@@ -1,11 +1,12 @@
-const {formatInstruction,formattedBody}=require('./post_format');
+const {formatInstruction,formattedBody,newsBudget,visibleLength,completePrefix}=require('./post_format');
+const {formatNews}=require('./news_format');
 const fs=require('fs'); const path=require('path'); const {clampText,normalizeText}=require('../utils');
 function parseJson(raw){const c=String(raw||'').replace(/^```(?:json)?/i,'').replace(/```$/i,'').trim(); try{return JSON.parse(c)}catch{const s=c.indexOf('['),e=c.lastIndexOf(']');if(s>=0&&e>s)return JSON.parse(c.slice(s,e+1));throw new Error('LLM returned invalid JSON');}}
 class DigestGenerator{
   constructor(config,llm){this.config=config;this.llm=llm;this.promptTemplate=fs.readFileSync(path.join(__dirname,'../../prompts/digest_prompt.txt'),'utf8');this.calls=0;}
   async generate(items) {
     const result = await this.generateRaw(items);
-    if (!this.config.digest.translate_to_russian) return result;
+    if (!this.config.digest.translate_to_russian) return this.fitAll(result);
     const translated = [];
     for (const entry of result) {
       const text = entry.title + " " + entry.summary;
@@ -20,7 +21,45 @@ class DigestGenerator{
         translated.push({...base,...formattedBody(obj.body_html,this.config),title:obj.title,summary:obj.summary});
       } catch (error) { console.warn("[TRANSLATE] "+error.message); }
     }
-    return translated;
+    return this.fitAll(translated);
+  }
+  async fitAll(entries) {
+    const output=[];
+    for(const entry of entries) {
+      const fitted=await this.fitEntry(entry);
+      if(fitted) output.push(fitted);
+    }
+    return output;
+  }
+  async fitEntry(entry) {
+    const budget=newsBudget(this.config);
+    if(budget<20) return null;
+    const length=value=>visibleLength(formatNews(value,this.config));
+    if(length(entry)<=budget) return entry;
+    for(let retry=0; retry<2 && this.llm && this.calls<(this.config.digest.max_llm_calls_per_run||8); retry++) {
+      try {
+        this.calls++;
+        const raw=await this.llm.chat([
+          {role:"system",content:"Перепиши готовую новость короче, только подтверждённые факты. "+formatInstruction(this.config)},
+          {role:"user",content:JSON.stringify({task:"Верни JSON title,summary,body_html,source_anchor. Максимальная суммарная длина заголовка и текста "+Math.max(20,budget-8-retry*20)+" символов. Не обрывай предложения. Предыдущая длина "+length(entry),title:entry.title,summary:entry.summary,body_html:entry.body_html,source:entry.item.description})}
+        ]);
+        const obj=parseJson(raw);
+        if(!obj.title||!obj.summary)continue;
+        const {body_html,body_format,...base}=entry;
+        const revised={...base,...formattedBody(obj.body_html,this.config),title:String(obj.title).trim(),summary:String(obj.summary).trim(),source_anchor:obj.source_anchor||""};
+        if(length(revised)<=budget)return revised;
+      } catch(error) { console.warn("[NEWS LENGTH]",error.message); }
+    }
+    // No extra AI quota or unsuccessful rewrite: keep only complete sentences.
+    const {body_html,body_format,...base}=entry;
+    const title=String(entry.title||entry.item.title||"").trim();
+    if(title.length>budget)return null;
+    const plain=body_html?require("cheerio").load(body_html,{},false).root().text():String(entry.summary||entry.item.description||"");
+    const summary=completePrefix(plain,Math.max(0,budget-title.length-2));
+    const fallback={...base,title,summary};
+    // Empty summary must not trigger the original unbounded description.
+    if(!summary)return null;
+    return length(fallback)<=budget?fallback:null;
   }
   scoreRussia(item){const text=normalizeText(`${item.title} ${item.description||''}`);return(this.config.digest.keywords||[]).reduce((s,k)=>text.includes(normalizeText(k))?s+1:s,0);}
   fallback(items){const cfg=this.config.digest;const sorted=[...items].sort((a,b)=>this.scoreRussia(b)-this.scoreRussia(a)||new Date(b.publishedAt)-new Date(a.publishedAt));const chosen=[];for(const x of sorted.filter(x=>this.scoreRussia(x)>0).slice(0,cfg.russia_focused))chosen.push({type:'russia',item:x,title:x.title,summary:x.description||''});const used=new Set(chosen.map(x=>x.item.url));const intl=sorted.find(x=>!used.has(x.url)&&this.scoreRussia(x)===0)||sorted.find(x=>!used.has(x.url));if(intl&&chosen.length<cfg.items_count)chosen.push({type:'international',item:intl,title:intl.title,summary:intl.description||''});return chosen.slice(0,cfg.items_count);}

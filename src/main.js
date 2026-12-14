@@ -152,7 +152,9 @@ async function main() {
       const item = (await fetcher.enrichArticles(fresh.slice(0,1)))[0];
       if (!item) throw new Error("Не удалось получить новость.");
       generator.calls = 0;
-      return await generator.generateOne(item);
+      const entry=await generator.fitEntry(await generator.generateOne(item));
+      if(!entry)throw new Error("Не удалось подготовить полноценную новость в заданном лимите символов.");
+      return entry;
     } finally { activeRuns--; }
   }
   async function publishPreview(entry) {
