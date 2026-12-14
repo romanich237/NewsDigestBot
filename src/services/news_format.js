@@ -1,6 +1,7 @@
 const { bodyFor, visibleLength } = require("./post_format");
 const { removeAttribution, cleanBody, linkedTitle, linkBody, isTelegramSource, stripTelegramSourceText } = require("./source_link");
 const { escapeHtml } = require("../utils");
+const { paragraphText, paragraphHtml } = require("./paragraphs");
 function formatNews(entry, config) {
     const source = entry.item.source;
     const url = entry.item.url;
@@ -15,10 +16,10 @@ function formatNews(entry, config) {
     const raw = bodyFor(entry, config);
     if (raw) {
       const cleaned = cleanBody(raw, source, url, telegramSource);
-      if (visibleLength(cleaned.trim()) > 0) return linkBody(cleaned, title, url, entry.source_anchor, showSource);
+      if (visibleLength(cleaned.trim()) > 0) return linkBody(paragraphHtml(cleaned), title, url, entry.source_anchor, showSource);
     }
     const heading = "<b>" + linkedTitle(title, url, entry.source_anchor, showSource) + "</b>";
-    return [heading, summary !== title ? escapeHtml(summary) : ""].filter(Boolean).join("\n\n");
+    return [heading, summary !== title ? escapeHtml(paragraphText(summary)) : ""].filter(Boolean).join("\n\n");
   }
 
 module.exports={formatNews};
