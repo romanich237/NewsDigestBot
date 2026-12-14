@@ -93,6 +93,7 @@ class TelegramSender {
   async publish(chatId, html, items, onPublished, image) {
     await this.pacer?.before(chatId);
     if (image) await this.sendImage(image, chatId);
+    if(items.length===1)html=await require("../services/interactive").appendInteractive(this.bot.telegram,chatId,html,items[0],this.config);
     await sendFormatted(this.bot.telegram, chatId, html, this.config);
     this.pacer?.after(chatId);
     onPublished?.(items);
@@ -108,7 +109,7 @@ class TelegramSender {
     return out.join("\n");
   }
   async sendDigest(items, chatId, onPublished) {
-    if ((this.digestCfg.mode || "digest") === "single")
+    if (this.config.telegram.interactive_enabled || (this.digestCfg.mode || "digest") === "single")
       return this.sendSingles(items, chatId, onPublished);
     const maximum = telegramLimit(this.config);
     const html = this.formatDigest(items);
@@ -193,6 +194,7 @@ class TelegramSender {
         ),
       ],
       [Markup.button.callback("⏱ Расписание публикаций","schedule_panel")],
+      [Markup.button.callback("💬 Интерактив: "+(this.cfg.interactive_enabled?"ВКЛ":"ВЫКЛ"),"toggle_interactive")],
       [Markup.button.callback("📝 Изменить подпись", "ask_footer")],
       [Markup.button.callback("✨ Получить HTML эмодзи", "emoji_html")],
       [Markup.button.callback("⬅️ Назад", "panel")],
@@ -379,6 +381,13 @@ class TelegramSender {
           ...this.settingsKb(),
         })
         .catch(() => {});
+    });
+    this.bot.action("toggle_interactive",async ctx=>{
+      if(!this.isOperator(ctx))return ctx.answerCbQuery("Нет доступа.");
+      this.cfg.interactive_enabled=!this.cfg.interactive_enabled;
+      this.persist();
+      await ctx.answerCbQuery("Сохранено");
+      await ctx.editMessageText(this.settingsText(),{parse_mode:"HTML",...this.settingsKb()});
     });
     this.bot.action("schedule_panel",async ctx=>{
       if(!this.isOperator(ctx))return ctx.answerCbQuery("Нет доступа.");

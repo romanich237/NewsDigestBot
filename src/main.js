@@ -175,7 +175,8 @@ async function main() {
       for (const id of channels) {
         try {
           // Explicit approval publishes immediately, without the scheduled delay.
-          await require("./services/post_format").sendFormatted(telegram.bot.telegram, id, html, config);
+          const post=await require("./services/interactive").appendInteractive(telegram.bot.telegram,id,html,entry,config);
+          await require("./services/post_format").sendFormatted(telegram.bot.telegram, id, post, config);
           sent++;
         } catch (error) { failures.push(id); console.error("[MANUAL PUBLISH]", error.message); }
       }

@@ -6,6 +6,7 @@ module.exports = () => ({
     "parse_mode": "HTML",
     "disable_web_page_preview": false,
     "footer_text": "",
+    "interactive_enabled": false,
     "max_post_chars": 4096
   },
   "news_sources": {
