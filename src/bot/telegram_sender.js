@@ -1,6 +1,7 @@
 const {
   bodyFor,
   limitPost,
+  telegramLimit,
   visibleLength,
   sendFormatted,
   sanitizeTelegramHtml,
@@ -85,9 +86,9 @@ class TelegramSender {
     const body = this.formatNews(item);
     const footer = this.footer();
     const tail = footer ? "\n\n" + footer : "";
-    const maximum = this.digestCfg.max_post_chars || 0;
+    const maximum = telegramLimit(this.config);
     const budget = maximum - visibleLength(tail);
-    if (maximum && budget < 1) return limitPost(tail.trim(), maximum);
+    if (budget < 1) return limitPost(body, maximum);
     return (maximum ? limitPost(body,budget) : body) + tail;
   }
   async sendImage(item, chatId) {
@@ -119,7 +120,7 @@ class TelegramSender {
   async sendDigest(items, chatId, onPublished) {
     if ((this.digestCfg.mode || "digest") === "single")
       return this.sendSingles(items, chatId, onPublished);
-    const maximum = this.digestCfg.max_post_chars || 0;
+    const maximum = telegramLimit(this.config);
     const html = this.formatDigest(items);
     if (maximum && visibleLength(html) > maximum) {
       // Do not silently drop news from a digest that has been marked as sent.

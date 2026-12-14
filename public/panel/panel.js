@@ -553,11 +553,14 @@ function setValue(parts, value) {
 }
 function renderField(key, value, parts, parent) {
   const full = parts.join(".");
-  if (HIDDEN.has(full)) return;
+  if (HIDDEN.has(full) || full === "digest.max_post_chars") return;
   let meta = META[key] || [
     "Дополнительный параметр",
     "Дополнительная настройка. Значение сохраняется в конфигурации сервера.",
   ];
+  if (full === "telegram.max_post_chars") meta = ["Лимит публикации в Telegram","100–4096 видимых символов, включая подпись. Ограничение не влияет на другие соцсети."];
+  if (full === "publication.vk.max_chars") meta = ["Лимит публикации ВКонтакте","100–4096 символов вместе со ссылкой на оригинал."];
+  if (full === "publication.mastodon.max_chars") meta = ["Лимит публикации Mastodon","100–10000 символов вместе со ссылкой и хэштегами. Укажи не больше лимита своего сервера (обычно 500)."];
   if (full === "news_sources.telegram") meta = ["Telegram-каналы", "Сбор данных с публичных веб-страниц t.me/s без аккаунта и API-ключа."];
   if (key === "type" && parts[0] === "news_sources")
     meta = [

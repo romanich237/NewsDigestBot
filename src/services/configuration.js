@@ -121,6 +121,7 @@ function validate(config, ready = false) {
     if (!p) continue;
     fail(typeof p.enabled==="boolean",service+": включение");
     number(p.max_chars,100,service==="vk"?4096:10000,service+": лимит символов");
+    fail(Number.isInteger(p.max_chars),service+": лимит должен быть целым числом");
     if(service==="mastodon") { fail(typeof p.auto_hashtags==="boolean","Mastodon: автохэштеги"); fail(Number.isInteger(p.hashtag_count)&&p.hashtag_count>=1&&p.hashtag_count<=5,"Mastodon: от 1 до 5 хэштегов"); }
     if (!p.enabled) continue;
     fail(!missing(p.token),service+": укажи токен");
@@ -160,7 +161,7 @@ function validate(config, ready = false) {
   } catch (error) {
     errors.push(`Подпись: ${error.message}`);
   }
-  fail(Number.isInteger(config.digest.max_post_chars) && (config.digest.max_post_chars === 0 || (config.digest.max_post_chars >= 100 && config.digest.max_post_chars <= 4096)), "Лимит поста: 0 (выключен) или 100–4096 символов");
+  fail(Number.isInteger(config.telegram.max_post_chars) && config.telegram.max_post_chars >= 100 && config.telegram.max_post_chars <= 4096, "Telegram: лимит от 100 до 4096 символов");
   number(config.digest.min_sources,2,6,"Минимум источников");
   number(config.digest.merge_similarity,0.5,1,"Сходство новостей");
   fail(typeof config.digest.editor_prompt==="string"&&config.digest.editor_prompt.length<=8000,"Промпт: до 8000 символов");
@@ -441,6 +442,9 @@ function validate(config, ready = false) {
 }
 function prepareConfig(example, current = {}) {
   const config = normalizeConfig(merge(merge({...{publication:{vk:{enabled:false,group_id:"",token:"",max_chars:4096},mastodon:{enabled:false,server:"https://mastodon.social",token:"",visibility:"public",max_chars:500,auto_hashtags:true,hashtag_count:3}}},news_sources:{mastodon_api:{enabled:false,server:"https://mastodon.social",token:"",timeline:"home",list_id:"",hashtag:"news",limit:20,fallback_only:true}}},example), current));
+  if (current.telegram?.max_post_chars == null && current.digest?.max_post_chars > 0)
+    config.telegram.max_post_chars = current.digest.max_post_chars;
+  delete config.digest.max_post_chars;
   config.telegram.targets = (config.telegram.targets || []).filter(
     (t) => !missing(t.chat_id),
   );

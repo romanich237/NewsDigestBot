@@ -4,6 +4,7 @@ const { randomUUID, createHash } = require("crypto");
 const { publicAgent } = require("./social_sources");
 const { quietNow, intervalMs } = require("./publication_pacer");
 const { bodyFor } = require("./post_format");
+const { removeAttribution, cleanBody, linkBody } = require("./source_link");
 const { validHttpUrl } = require("../utils");
 
 function mastodonOrigin(value) {
@@ -41,7 +42,9 @@ function hashtags(entry, count) {
   return [...unique.values()].slice(0,count).map(word=>"#"+word);
 }
 function textFor(entry, config, max, tags = []) {
-  const body = plain(bodyFor(entry,config) || [entry.title || entry.item.title,entry.summary || entry.item.description].filter(Boolean).join("\n\n"));
+  const title = removeAttribution(entry.title || entry.item.title,entry.item.source);
+  const raw = bodyFor(entry,config);
+  const body = raw ? plain(linkBody(cleanBody(raw,entry.item.source,entry.item.url),title,entry.item.url,entry.source_anchor,false)) : [title,removeAttribution(entry.summary || entry.item.description,entry.item.source)].filter(Boolean).join("\n\n");
   const link = config.digest.show_source !== false && validHttpUrl(entry.item.url) ? "\n\n"+entry.item.url : "";
   const selected = [...tags];
   while (selected.length && Array.from(link+"\n\n"+selected.join(" ")).length > max-40) selected.pop();
@@ -68,7 +71,7 @@ class SocialPublisher {
     for (const target of targets(this.config)) for (const entry of items) {
       const key = createHash("sha256").update(target.id+":"+entry.item.url).digest("hex");
       try {
-        const max = Math.min(target.cfg.max_chars,this.config.digest.max_post_chars || Infinity);
+        const max = target.cfg.max_chars;
         this.db.enqueueSocial({id:randomUUID(),key,target:target.id,body:textFor(entry,this.config,max,target.service==="mastodon" && target.cfg.auto_hashtags !== false ? hashtags(entry,target.cfg.hashtag_count ?? 3) : [])});
       } catch(e) { console.warn("[SOCIAL] Не удалось подготовить публикацию:",e.message); }
     }
@@ -81,6 +84,16 @@ class SocialPublisher {
         const state = this.db.getPublicationState("social:"+target.id);
         if (schedule.post_interval_min_minutes && state && state.next_at>Date.now()) break;
         try {
+          if (Array.from(row.body).length > target.cfg.max_chars) {
+            // Previously queued posts may exceed a newly lowered limit. Retain trailing source links where possible.
+            const sections = row.body.split("\n\n");
+            const tail = [];
+            while (sections.length > 1 && /^(?:https?:\/\/|#)/u.test(sections.at(-1))) tail.unshift(sections.pop());
+            while (tail.length && Array.from("\n\n"+tail.join("\n\n")).length >= target.cfg.max_chars) tail.pop();
+            const suffix = tail.length ? "\n\n"+tail.join("\n\n") : "";
+            const chars = Array.from(sections.join("\n\n")), room = target.cfg.max_chars-Array.from(suffix).length;
+            row.body = (chars.length > room ? chars.slice(0,room-1).join("").trimEnd()+"…" : chars.join(""))+suffix;
+          }
           await send(target,row);
           this.db.finishSocial(row.id);
           const now=Date.now();

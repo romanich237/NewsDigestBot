@@ -5,7 +5,8 @@ module.exports = () => ({
     "targets": [],
     "parse_mode": "HTML",
     "disable_web_page_preview": false,
-    "footer_text": ""
+    "footer_text": "",
+    "max_post_chars": 4096
   },
   "news_sources": {
     "rss_feeds": [
@@ -79,7 +80,6 @@ module.exports = () => ({
     }
   },
   "digest": {
-    "max_post_chars": 0,
     "items_count": 6,
     "russia_focused": 5,
     "international": 1,
