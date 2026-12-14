@@ -6,7 +6,10 @@ class AppDatabase {
     this.db = new Database(file);
     this.db.pragma('journal_mode = WAL');
     this.db.pragma('foreign_keys = ON');
+    this.db.pragma('busy_timeout = 5000');
     this.migrate();
+    this.cacheGet = this.db.prepare('SELECT text FROM article_cache WHERE url=? AND expires_at>?');
+    this.cachePut = this.db.prepare('INSERT INTO article_cache VALUES (?,?,?) ON CONFLICT(url) DO UPDATE SET text=excluded.text,expires_at=excluded.expires_at');
   }
 
   migrate() {
@@ -35,6 +38,10 @@ class AppDatabase {
       );
       CREATE INDEX IF NOT EXISTS idx_api_usage_service_date ON api_usage(service, created_at);
 
+      CREATE INDEX IF NOT EXISTS idx_api_usage_date ON api_usage(created_at);
+      CREATE INDEX IF NOT EXISTS idx_api_usage_budget ON api_usage(service,operation,created_at);
+      CREATE TABLE IF NOT EXISTS article_cache(url TEXT PRIMARY KEY,text TEXT NOT NULL,expires_at INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS idx_article_cache_expiry ON article_cache(expires_at);
       CREATE TABLE IF NOT EXISTS publication_state (
         chat_id TEXT PRIMARY KEY,
         sent_at INTEGER NOT NULL,
@@ -54,6 +61,25 @@ class AppDatabase {
     `);
   }
 
+  getArticle(url) { return this.cacheGet.get(url,Date.now())?.text; }
+  cacheArticles(rows) {
+    this.db.transaction(items => { for(const r of items) this.cachePut.run(r.url,r.text,Date.now()+r.ttl); })(rows);
+  }
+  cleanup(days) {
+    this.db.transaction(() => {
+      this.prunePublished(days);
+      this.db.prepare('DELETE FROM article_cache WHERE expires_at<=?').run(Date.now());
+      this.db.prepare('DELETE FROM article_cache WHERE url IN (SELECT url FROM article_cache ORDER BY expires_at DESC LIMIT -1 OFFSET 2000)').run();
+      this.db.prepare("DELETE FROM bot_events WHERE created_at<datetime('now','-90 days')").run();
+      this.db.prepare("DELETE FROM api_usage WHERE created_at<datetime('now','-365 days')").run();
+    })();
+    this.db.pragma('optimize');
+  }
+  filterUnpublished(items,threshold,similarity,days) {
+    const rows=this.db.prepare('SELECT title,url FROM published_news WHERE published_at>=?').all(new Date(Date.now()-days*86400000).toISOString());
+    const urls=new Set(rows.map(r=>r.url));
+    return items.filter(x=>!urls.has(x.url)&&!rows.some(r=>similarity(x.title,r.title)>=threshold));
+  }
   getPublicationState(chatId) {
     return this.db.prepare('SELECT * FROM publication_state WHERE chat_id = ?').get(String(chatId));
   }
@@ -106,7 +132,7 @@ class AppDatabase {
   recentUsage(days = 30) {
     return this.db.prepare(`SELECT service,
       SUM(requests) requests, SUM(prompt_tokens) prompt_tokens, SUM(completion_tokens) completion_tokens, SUM(total_tokens) total_tokens, SUM(estimated_usd) estimated_usd, SUM(estimated_rub) estimated_rub
-      FROM api_usage WHERE datetime(created_at) >= datetime('now', ?)
+      FROM api_usage WHERE created_at >= datetime('now', ?)
       GROUP BY service ORDER BY service`).all(`-${days} days`);
   }
 

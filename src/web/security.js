@@ -1,4 +1,6 @@
 const crypto = require("crypto");
+const scrypt=require("util").promisify(crypto.scrypt);
+const net=require("net");
 
 function digest(value) {
   return crypto
@@ -17,7 +19,8 @@ function hashPassword(password) {
   return `scrypt$${salt.toString("hex")}$${derived.toString("hex")}`;
 }
 
-function verifyPassword(password, stored) {
+async function verifyPassword(password, stored) {
+  if(typeof password!=='string'||Buffer.byteLength(password)>1024)return false;
   if (!String(stored || "").startsWith("scrypt$"))
     return equalSecret(password, stored);
   const [, saltHex, hashHex] = stored.split("$");
@@ -27,7 +30,7 @@ function verifyPassword(password, stored) {
   )
     return false;
   const expected = Buffer.from(hashHex, "hex");
-  const actual = crypto.scryptSync(
+  const actual = await scrypt(
     String(password || ""),
     Buffer.from(saltHex, "hex"),
     expected.length,
@@ -38,7 +41,8 @@ function verifyPassword(password, stored) {
 function clientIp(req) {
   const remote = req.socket.remoteAddress || "unknown";
   if (["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(remote)) {
-    return String(req.headers["x-real-ip"] || remote).slice(0, 80);
+    const ip=req.headers["x-real-ip"];
+    return typeof ip==="string"&&net.isIP(ip)?ip:remote;
   }
   return remote;
 }

@@ -34,6 +34,9 @@ function createWebServer(context) {
   const sessions = new Map();
   const attempts = new Map();
   const tests = new Map();
+  const limits=new Map();
+  let loginActive=0;
+  function rate(key,max,ms){const now=Date.now();for(const [k,v] of limits)if(v.until<=now)limits.delete(k);if(!limits.has(key)&&limits.size>=2000)return false;const v=limits.get(key)||{count:0,until:now+ms};if(v.count>=max)return false;v.count++;limits.set(key,v);return true;}
 
   function revision() {
     return crypto
@@ -52,13 +55,14 @@ function createWebServer(context) {
     };
   }
 
-  return http.createServer(async (req, res) => {
+  return http.createServer({requestTimeout:30000,headersTimeout:10000,maxHeaderSize:16384}, async (req, res) => {
     const send = (
       code,
       data,
       type = "application/json; charset=utf-8",
       extra = {},
     ) => {
+      if(res.destroyed||res.headersSent)return;
       res.writeHead(code, {
         ...securityHeaders(req),
         "Content-Type": type,
@@ -71,30 +75,36 @@ function createWebServer(context) {
 
     try {
       const url = new URL(req.url, "http://localhost");
-      if (req.method === "GET" && STATIC_FILES[url.pathname]) {
+      if (req.method === "GET" && Object.hasOwn(STATIC_FILES,url.pathname)) {
         const [file, type] = STATIC_FILES[url.pathname];
         return send(200, fs.readFileSync(path.join(publicDir, file)), type);
       }
       if (req.method === "POST" && !sameOrigin(req))
         return send(403, { error: "Запрос с другого сайта запрещён" });
-      if (url.pathname === "/api/login" && req.method === "POST")
-        return login(req, send, config, sessions, attempts);
+      if(!rate("ip:"+clientIp(req),180,60000))return send(429,{error:"Слишком много запросов"});
+      if(req.method==="POST"&&!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"]||""))return send(415,{error:"Требуется JSON"});
+      if (url.pathname === "/api/login" && req.method === "POST") {
+        if(loginActive>=2||!rate("login:"+clientIp(req),8,900000))return send(429,{error:"Повтори вход позже"});
+        loginActive++;
+        try{return await login(req,send,config,sessions,attempts);}finally{loginActive--;}
+      }
 
       const token = cookie(req);
-      const session = sessions.get(token);
+      const sessionKey=token&&digest(token).toString('hex');
+      const session = sessions.get(sessionKey);
       if (
         !session ||
         session.until < Date.now() ||
         session.password !== digest(config.web.password).toString("hex")
       ) {
-        if (token) sessions.delete(token);
+        if (token) sessions.delete(sessionKey);
         return send(401, { error: "Войди в панель" });
       }
       if (req.method === "POST" && req.headers["x-csrf-token"] !== session.csrf)
         return send(403, { error: "Обнови страницу и повтори действие" });
 
       if (url.pathname === "/api/logout" && req.method === "POST") {
-        sessions.delete(token);
+        sessions.delete(sessionKey);
         return send(200, { ok: true }, undefined, {
           "Set-Cookie":
             "news_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0",
@@ -204,7 +214,7 @@ async function login(req, send, config, sessions, attempts) {
   const data = await body(req, 8 * 1024);
   if (
     !config.web.password ||
-    !verifyPassword(data.password, config.web.password)
+    !(await verifyPassword(data.password, config.web.password))
   ) {
     if (attempts.size < 1000 || attempts.has(ip))
       attempts.set(ip, { ...attempt, count: attempt.count + 1 });
@@ -216,7 +226,7 @@ async function login(req, send, config, sessions, attempts) {
   if (sessions.size >= 100) sessions.delete(sessions.keys().next().value);
   const token = crypto.randomBytes(32).toString("hex");
   const csrf = crypto.randomBytes(24).toString("hex");
-  sessions.set(token, {
+  sessions.set(digest(token).toString('hex'), {
     until: now + 12 * 3600000,
     csrf,
     password: digest(config.web.password).toString("hex"),
@@ -236,6 +246,7 @@ function cookie(req) {
 
 function rateLimitTest(tests, token) {
   const now = Date.now();
+  for(const [key,times] of tests)if(!times.some(t=>now-t<60000))tests.delete(key);
   const recent = (tests.get(token) || []).filter((time) => now - time < 60000);
   if (recent.length >= 6) {
     const error = new Error("Слишком много проверок. Подожди минуту.");
@@ -260,7 +271,9 @@ function body(req, limit = 256 * 1024) {
     });
     req.on("end", () => {
       try {
-        resolve(JSON.parse(text || "{}"));
+        const data=JSON.parse(text||"{}");
+        if(!data||typeof data!=="object"||Array.isArray(data))throw new Error("Требуется JSON-объект");
+        resolve(data);
       } catch {
         reject(new Error("Некорректный JSON"));
       }

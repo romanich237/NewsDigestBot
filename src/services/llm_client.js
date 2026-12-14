@@ -30,6 +30,8 @@ class LlmClient {
     try {
       data = (await this.request(completionUrl(cfg.base_url), body, {
         timeout: cfg.timeout_ms || 90000,
+        maxRedirects:0,
+        maxContentLength:2097152,
         headers: { Authorization: "Bearer " + cfg.api_key, "Content-Type": "application/json" }
       })).data;
     } catch (error) {

@@ -13,7 +13,8 @@ const {
   sleep,
 } = require("../utils");
 class NewsFetcher {
-  constructor(config, tracker) {
+  constructor(config, tracker, db) {
+    this.db=db;
     this.config = config;
     this.tracker = tracker;
     this.parser = new Parser({ timeout: 15000 });
@@ -297,14 +298,17 @@ class NewsFetcher {
     const cfg = this.config.news_sources.fulltext;
     if (!cfg?.enabled) return items;
     const candidates = items.slice(0, Math.min(cfg.max_articles, this.config.digest.max_candidates_for_llm || 20));
-    for (let i=0;i<candidates.length;i+=3) {
-      await Promise.all(candidates.slice(i,i+3).map(async item => {
+    for (let i=0;i<candidates.length;i+=2) {
+      const rows=await Promise.all(candidates.slice(i,i+2).map(async item => {
         if (["telegram","mastodon","reddit"].includes(item.sourceType)) return;
         try {
-          const article = await fetchArticle(item.url,cfg);
-          if (article.length > (item.description || "").length) item.description = article;
-        } catch { /* Keep the original excerpt. */ }
+          const cached=this.db?.getArticle(item.url);
+          const article=cached===undefined ? await fetchArticle(item.url,cfg) : cached;
+          if (article.length > (item.description || "").length) item.description = article.slice(0,cfg.max_chars);
+          if(cached===undefined) return {url:item.url,text:article,ttl:article?604800000:3600000};
+        } catch { return {url:item.url,text:"",ttl:900000}; }
       }));
+      this.db?.cacheArticles(rows.filter(Boolean));
     }
     return items;
   }

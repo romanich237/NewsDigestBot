@@ -15,10 +15,18 @@ async function fetchArticle(value, cfg) {
   let url = new URL(value);
   for (let i=0;i<4;i++) {
     if (url.protocol !== "https:" || url.username || url.password || url.port || net.isIP(url.hostname.replace(/^\[|\]$/g,"")) || !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(url.hostname)) throw new Error("Недопустимый адрес статьи");
-    const r = await axios.get(url.href,{httpsAgent:publicAgent,proxy:false,maxRedirects:0,timeout:cfg.timeout_ms,maxContentLength:2*1024*1024,responseType:"text",validateStatus:s=>s>=200&&s<400,headers:{Accept:"text/html","User-Agent":"NewsDigestBot/1.5.5"}});
-    if (r.status>=300) { if(!r.headers.location) return ""; url=new URL(r.headers.location,url); continue; }
-    if (!/text\/html|application\/xhtml\+xml/i.test(r.headers["content-type"]||"")) return "";
-    return extractArticle(r.data,cfg.max_chars);
+    const r = await axios.get(url.href,{httpsAgent:publicAgent,proxy:false,maxRedirects:0,timeout:cfg.timeout_ms,responseType:"stream",signal:AbortSignal.timeout(cfg.timeout_ms),validateStatus:s=>s>=200&&s<400,headers:{Accept:"text/html","User-Agent":"NewsDigestBot/1.5.5"}});
+    if (r.status>=300) { r.data.destroy(); if(!r.headers.location) return ""; url=new URL(r.headers.location,url); continue; }
+    if (!/text\/html|application\/xhtml\+xml/i.test(r.headers["content-type"]||"")) { r.data.destroy(); return ""; }
+    const chunks=[]; let size=0;
+    try {
+      for await(const chunk of r.data) {
+        size+=chunk.length;
+        if(size>1048576) throw new Error("Статья слишком большая");
+        chunks.push(chunk);
+      }
+      return extractArticle(Buffer.concat(chunks).toString("utf8"),cfg.max_chars);
+    } finally { r.data.destroy(); }
   }
   return "";
 }

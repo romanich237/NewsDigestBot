@@ -49,6 +49,9 @@ async function main() {
     return;
   }
   const db = new AppDatabase(path.join(ROOT, "data.db"));
+  db.cleanup(config.digest.memory_days || 30);
+  const maintenance=setInterval(()=>{try{db.cleanup(config.digest.memory_days||30)}catch(e){console.error('[DB]',e.message)}},3600000);
+  maintenance.unref();
   let tracker, fetcher, generator, telegram, timer, cronTask, updater, stopDns;
   let activeRuns = 0,
     paused = false,
@@ -104,16 +107,8 @@ async function main() {
       throw new Error("Выпуск уже готовится. Дождись завершения.");
     activeRuns++;
     try {
-      db.prunePublished(config.digest.memory_days || 30);
       const all = await fetcher.fetchAll();
-      const fresh = all.filter(
-        (item) =>
-          !db.hasPublished(
-            item,
-            config.digest.dedup_similarity || 0.86,
-            jaccard,
-          ),
-      );
+      const fresh=db.filterUnpublished(all,config.digest.dedup_similarity||0.86,jaccard,config.digest.memory_days||30);
       const items = await generator.generate(await fetcher.enrichArticles(fresh));
       if (!items.length) throw new Error("Новых подходящих новостей нет.");
       let sent = 0;
@@ -165,7 +160,7 @@ async function main() {
     }
     try {
       tracker = new ApiTracker(db, config);
-      fetcher = new NewsFetcher(config, tracker);
+      fetcher = new NewsFetcher(config, tracker, db);
       generator = new DigestGenerator(
         config,
         new LlmClient(resolveLlm(config), tracker),
@@ -256,6 +251,7 @@ async function main() {
   await startBot();
   if (!ready && !web) {
     console.error("Бот не настроен. Запусти установщик или npm run configure.");
+    clearInterval(maintenance);
     db.close();
     process.exitCode = 1;
     return;
@@ -276,6 +272,7 @@ async function main() {
     stopDns?.();
     await stopBot();
     web?.close();
+    clearInterval(maintenance);
     db.close();
     process.exit(0);
   }
