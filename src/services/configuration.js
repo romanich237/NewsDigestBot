@@ -177,6 +177,11 @@ function validate(config, ready = false) {
     "Показывать источник: выбери да или нет",
   );
   const schedule = config.schedule;
+  for (const key of ["post_interval_min_minutes", "post_interval_max_minutes"]) {
+    number(schedule[key], 0, 1440, "Пауза между постами (минуты)");
+    fail(Number.isInteger(schedule[key]), "Пауза между постами: целое число минут");
+  }
+  fail(schedule.post_interval_max_minutes >= schedule.post_interval_min_minutes && (schedule.post_interval_min_minutes !== 0 || schedule.post_interval_max_minutes === 0), "Пауза между постами: 0/0 или диапазон от 1 до 1440 минут");
   number(schedule.interval_min_minutes, 0, 1440, "Минимальный интервал");
   number(schedule.interval_max_minutes, 0, 1440, "Максимальный интервал");
   if (schedule.interval_min_minutes > 0)

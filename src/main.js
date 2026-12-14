@@ -12,6 +12,7 @@ const NewsFetcher = require("./services/news_fetcher");
 const LlmClient = require("./services/llm_client");
 const DigestGenerator = require("./services/digest_generator");
 const TelegramSender = require("./bot/telegram_sender");
+const { PublicationPacer } = require("./services/publication_pacer");
 const buildApiReport = require("./bot/api_report");
 const { resolveLlm } = require("./services/llm_config");
 const {
@@ -115,15 +116,16 @@ async function main() {
       );
       const items = await generator.generate(fresh);
       if (!items.length) throw new Error("Новых подходящих новостей нет.");
-      await telegram.sendDigest(items, chatId);
-      db.addPublished(
-        items.map((item) => ({
+      let sent = 0;
+      await telegram.sendDigest(items, chatId, published => {
+        sent++;
+        db.addPublished(published.map((item) => ({
           title: item.item.title,
           url: item.item.url,
           published_at: new Date().toISOString(),
-        })),
-      );
-      return config.digest.mode === "single" ? items.length : 1;
+        })));
+      });
+      return sent;
     } finally {
       activeRuns--;
     }
@@ -168,7 +170,7 @@ async function main() {
         config,
         new LlmClient(resolveLlm(config), tracker),
       );
-      telegram = new TelegramSender(config, report);
+      telegram = new TelegramSender(config, report, new PublicationPacer(db, config.schedule, { stopped: () => paused || shutting }));
       telegram.setConfigSaver(() => saveConfig(configFile, config));
       telegram.setPreviewHandler((chatId) => runAndSend(chatId));
       ready = true;

@@ -9,7 +9,8 @@ const { Telegraf, Markup } = require("telegraf");
 const { escapeHtml, validHttpUrl } = require("../utils");
 const { ImageProvider } = require("../services/image_provider");
 class TelegramSender {
-  constructor(config, onApi) {
+  constructor(config, onApi, pacer) {
+    this.pacer = pacer;
     this.config = config;
     this.cfg = config.telegram;
     this.digestCfg = config.digest || {};
@@ -116,21 +117,26 @@ class TelegramSender {
       parse_mode: "HTML",
     });
   }
-  async sendSingles(items, chatId) {
+  async publish(chatId, html, items, onPublished, image) {
+    await this.pacer?.before(chatId);
+    if (image) await this.sendImage(image, chatId);
+    await sendFormatted(this.bot.telegram, chatId, html, this.config);
+    this.pacer?.after(chatId);
+    onPublished?.(items);
+  }
+  async sendSingles(items, chatId, onPublished) {
     const out = [];
     for (let i = 0; i < items.length; i++) {
-      if (this.config.images?.enabled && this.config.images?.per_post !== false)
-        await this.sendImage(items[i], chatId);
       const html = this.formatSingle(items[i], i + 1);
-      await sendFormatted(this.bot.telegram, chatId, html, this.config);
+      const image = this.config.images?.enabled && this.config.images?.per_post !== false ? items[i] : null;
+      await this.publish(chatId, html, [items[i]], onPublished, image);
       out.push(html);
     }
     return out.join("\n");
   }
-  async sendDigest(items, chatId) {
+  async sendDigest(items, chatId, onPublished) {
     if ((this.digestCfg.mode || "digest") === "single")
-      return this.sendSingles(items, chatId);
-    if (this.config.images?.enabled) await this.sendImage(items[0], chatId);
+      return this.sendSingles(items, chatId, onPublished);
     const maximum = this.digestCfg.max_post_chars || 0;
     const html = this.formatDigest(items);
     if (maximum && visibleLength(html) > maximum) {
@@ -138,12 +144,12 @@ class TelegramSender {
       const messages = [];
       for (let i = 0; i < items.length; i++) {
         const part = this.formatSingle(items[i], i + 1);
-        await sendFormatted(this.bot.telegram, chatId, part, this.config);
+        await this.publish(chatId, part, [items[i]], onPublished, i === 0 && this.config.images?.enabled ? items[i] : null);
         messages.push(part);
       }
       return messages.join("\n");
     }
-    await sendFormatted(this.bot.telegram, chatId, html, this.config);
+    await this.publish(chatId, html, items, onPublished, this.config.images?.enabled ? items[0] : null);
     return html;
   }
   menuKb() {
@@ -162,7 +168,8 @@ class TelegramSender {
     return [
       "<b>⚙️ Настройки сервиса</b>",
       "",
-      `⏱ Интервал публикации: <b>${iv}</b>`,
+      `⏱ Интервал сбора: <b>${iv}</b>`,
+      `⏳ Пауза между постами: <b>${s.post_interval_min_minutes ? s.post_interval_min_minutes + "–" + s.post_interval_max_minutes + " мин" : "выключена"}</b>`,
       `🔗 Ссылка в тексте поста: <b>${d.inline_url === true ? "включена" : "выключена"}</b>`,
       `📝 Футер: <b>${this.cfg.footer_text ? escapeHtml(this.cfg.footer_text).split("\n")[0].slice(0, 60) : "не задан"}</b>`,
     ].join("\n");
@@ -176,7 +183,8 @@ class TelegramSender {
           "toggle_inline",
         ),
       ],
-      [Markup.button.callback("⏱ Изменить интервал", "ask_interval")],
+      [Markup.button.callback("⏱ Интервал сбора", "ask_interval")],
+      [Markup.button.callback("⏳ Пауза между постами", "ask_post_interval")],
       [Markup.button.callback("📝 Изменить футер", "ask_footer")],
       [Markup.button.callback("⬅️ Назад", "panel")],
     ]);
@@ -281,6 +289,11 @@ class TelegramSender {
         { parse_mode: "HTML" },
       );
     });
+    this.bot.action("ask_post_interval", async (ctx) => {
+      await ctx.answerCbQuery();
+      this.awaiting.set(ctx.chat.id, "post_interval");
+      await ctx.reply("Пауза между постами в минутах: 5, 1-5, 60 (час), 60-120 (1–2 часа), 0 (выключить).");
+    });
     this.bot.action("ask_footer", async (ctx) => {
       if (!this.isAllowed(ctx)) return ctx.answerCbQuery("Нет доступа.");
       await ctx.answerCbQuery();
@@ -303,7 +316,18 @@ class TelegramSender {
       const mode = this.awaiting.get(ctx.chat.id);
       const txt = String(ctx.message?.text || "").trim();
       if (!mode || txt.startsWith("/")) return;
-      if (mode === "interval") {
+      if (mode === "post_interval") {
+        const match = txt.match(/^(\d{1,4})(?:\s*[-–—]\s*(\d{1,4}))?$/);
+        if (!match) return ctx.reply("Введите число или диапазон, например 5 или 1-5.");
+        const min = Number(match[1]);
+        const max = Number(match[2] ?? match[1]);
+        if (min > max || max > 1440 || (min === 0 && max !== 0)) return ctx.reply("Допустимо 0 или 1–1440 минут. Минимум не больше максимума.");
+        this.config.schedule.post_interval_min_minutes = min;
+        this.config.schedule.post_interval_max_minutes = max;
+        this.persist();
+        this.awaiting.delete(ctx.chat.id);
+        await ctx.reply(min ? `Пауза между постами: ${min}–${max} мин.` : "Пауза отключена.", this.settingsKb());
+      } else if (mode === "interval") {
         const m =
           txt.match(/^(\d{1,4})(?:\s*[-–—]\s*|\s+)(\d{1,4})$/) ||
           txt.match(/^(\d{1,4})$/);

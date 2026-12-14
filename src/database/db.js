@@ -35,6 +35,13 @@ class AppDatabase {
       );
       CREATE INDEX IF NOT EXISTS idx_api_usage_service_date ON api_usage(service, created_at);
 
+      CREATE TABLE IF NOT EXISTS publication_state (
+        chat_id TEXT PRIMARY KEY,
+        sent_at INTEGER NOT NULL,
+        next_at INTEGER NOT NULL,
+        min REAL NOT NULL,
+        max REAL NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS bot_events (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         event_type TEXT NOT NULL,
@@ -45,6 +52,17 @@ class AppDatabase {
       );
       CREATE INDEX IF NOT EXISTS idx_bot_events_date ON bot_events(created_at);
     `);
+  }
+
+  getPublicationState(chatId) {
+    return this.db.prepare('SELECT * FROM publication_state WHERE chat_id = ?').get(String(chatId));
+  }
+
+  setPublicationState(chatId, sentAt, nextAt, min, max) {
+    this.db.prepare(`INSERT INTO publication_state(chat_id, sent_at, next_at, min, max)
+      VALUES (?, ?, ?, ?, ?) ON CONFLICT(chat_id) DO UPDATE SET
+      sent_at=excluded.sent_at, next_at=excluded.next_at, min=excluded.min, max=excluded.max`)
+      .run(String(chatId), sentAt, nextAt, min, max);
   }
 
   prunePublished(days = 30) {
