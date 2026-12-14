@@ -13,7 +13,7 @@ const NewsFetcher = require("./services/news_fetcher");
 const LlmClient = require("./services/llm_client");
 const DigestGenerator = require("./services/digest_generator");
 const TelegramSender = require("./bot/telegram_sender");
-const { PublicationPacer } = require("./services/publication_pacer");
+const { PublicationPacer, quietNow } = require("./services/publication_pacer");
 const buildApiReport = require("./bot/api_report");
 const { resolveLlm } = require("./services/llm_config");
 const {
@@ -185,6 +185,7 @@ async function main() {
     } finally { activeRuns--; }
   }
   async function runScheduled() {
+    if(quietNow(config.schedule,Date.now()))return;
     for (const id of targetIds()) {
       try {
         await runAndSend(id);
@@ -194,7 +195,8 @@ async function main() {
     }
   }
   function scheduleNext() {
-    if (!ready || shutting) return;
+    if (!ready || shutting || restarting) return;
+    clearSchedule();
     const min = Number(config.schedule.interval_min_minutes),
       max = Number(config.schedule.interval_max_minutes);
     if (min > 0)
@@ -254,7 +256,11 @@ async function main() {
         }
       };
       telegram.twoFactor = twoFactor;
-      telegram.setConfigSaver(() => saveConfig(configFile, config));
+      telegram.setConfigSaver(() => {
+        saveConfig(configFile, config);
+        clearSchedule();
+        if(ready&&!shutting&&!restarting)scheduleNext();
+      });
       telegram.setPreviewHandler(previewOne, publishPreview, manualChannels, entry => db.rememberPreview(entry.item,true));
       ready = false;
       lastError = "Подключение к Telegram…";

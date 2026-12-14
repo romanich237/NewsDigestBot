@@ -166,6 +166,23 @@ class TelegramSender {
       `📝 Подпись: <b>${this.cfg.footer_text?.trim() ? "настроена" : "не задана"}</b>`,
     ].join("\n");
   }
+  scheduleText() {
+    const s=this.config.schedule;
+    return ["<b>⏱ Расписание публикаций</b>","",
+      "Сбор: "+(s.interval_min_minutes? s.interval_min_minutes+"–"+s.interval_max_minutes+" мин":escapeHtml(s.cron)),
+      "Пауза между постами: "+(s.post_interval_min_minutes?s.post_interval_min_minutes+"–"+s.post_interval_max_minutes+" мин":"выключена"),
+      "Тихие часы: "+(s.quiet_enabled?s.quiet_start+"–"+s.quiet_end:"выключены"),
+      "Часовой пояс: "+escapeHtml(s.timezone)].join("\n");
+  }
+  scheduleKb() {
+    return Markup.inlineKeyboard([
+      [Markup.button.callback("⏱ Интервал сбора","ask_interval")],
+      [Markup.button.callback("⏳ Пауза между постами","ask_post_interval")],
+      [Markup.button.callback("🌙 Тихие часы","ask_quiet")],
+      [Markup.button.callback("🌐 Часовой пояс","ask_timezone")],
+      [Markup.button.callback("⬅️ Назад","settings")]
+    ]);
+  }
   settingsKb() {
     const d = this.config.digest || {};
     return Markup.inlineKeyboard([
@@ -175,8 +192,7 @@ class TelegramSender {
           "toggle_inline",
         ),
       ],
-      [Markup.button.callback("⏱ Интервал сбора", "ask_interval")],
-      [Markup.button.callback("⏳ Пауза между постами", "ask_post_interval")],
+      [Markup.button.callback("⏱ Расписание публикаций","schedule_panel")],
       [Markup.button.callback("📝 Изменить подпись", "ask_footer")],
       [Markup.button.callback("✨ Получить HTML эмодзи", "emoji_html")],
       [Markup.button.callback("⬅️ Назад", "panel")],
@@ -364,6 +380,24 @@ class TelegramSender {
         })
         .catch(() => {});
     });
+    this.bot.action("schedule_panel",async ctx=>{
+      if(!this.isOperator(ctx))return ctx.answerCbQuery("Нет доступа.");
+      await ctx.answerCbQuery();
+      await ctx.editMessageText(this.scheduleText(),{parse_mode:"HTML",...this.scheduleKb()});
+    });
+    for(const [action,mode,prompt] of [
+      ["ask_quiet","quiet","🌙 Когда не публиковать? Введи 23:00-08:00 или off для отключения."],
+      ["ask_timezone","timezone","🌐 Введи часовой пояс, например Europe/Moscow."]
+    ])this.bot.action(action,async ctx=>{
+      if(!this.isOperator(ctx))return ctx.answerCbQuery("Нет доступа.");
+      await ctx.answerCbQuery();
+      this.awaiting.set(ctx.chat.id,mode);
+      await ctx.reply(prompt);
+    });
+    this.bot.command("cancel",async ctx=>{
+      this.awaiting.delete(ctx.chat.id);
+      await ctx.reply("Ввод отменён.");
+    });
     this.bot.action("ask_interval", async (ctx) => {
       if (!this.isAllowed(ctx)) return ctx.answerCbQuery("Нет доступа.");
       await ctx.answerCbQuery();
@@ -374,6 +408,7 @@ class TelegramSender {
       );
     });
     this.bot.action("ask_post_interval", async (ctx) => {
+      if(!this.isOperator(ctx))return ctx.answerCbQuery("Нет доступа.");
       await ctx.answerCbQuery();
       this.awaiting.set(ctx.chat.id, "post_interval");
       await ctx.reply("Пауза между постами в минутах: 5, 1-5, 60 (час), 60-120 (1–2 часа), 0 (выключить).");
@@ -414,6 +449,26 @@ class TelegramSender {
         return this.replyEmojiHtml(ctx, ctx.message.text, entities);
       }
       if (!mode) return;
+      if(!this.isOperator(ctx))return;
+      if(mode==="quiet"||mode==="timezone") {
+        const schedule=this.config.schedule;
+        if(mode==="quiet") {
+          if(/^off$/i.test(txt))schedule.quiet_enabled=false;
+          else {
+            const match=txt.match(/^([01]\d|2[0-3]):([0-5]\d)\s*[-–—]\s*([01]\d|2[0-3]):([0-5]\d)$/);
+            if(!match)return ctx.reply("Формат: 23:00-08:00 или off.");
+            const start=match[1]+":"+match[2],end=match[3]+":"+match[4];
+            if(start===end)return ctx.reply("Начало и конец должны отличаться.");
+            Object.assign(schedule,{quiet_enabled:true,quiet_start:start,quiet_end:end});
+          }
+        } else {
+          try {new Intl.DateTimeFormat("ru",{timeZone:txt});}catch{return ctx.reply("Неизвестный часовой пояс. Пример: Europe/Moscow.");}
+          schedule.timezone=txt;
+        }
+        this.persist();
+        this.awaiting.delete(ctx.chat.id);
+        return ctx.reply("✅ Сохранено.\n\n"+this.scheduleText(),{parse_mode:"HTML",...this.scheduleKb()});
+      }
       if (mode === "post_interval") {
         const match = txt.match(/^(\d{1,4})(?:\s*[-–—]\s*(\d{1,4}))?$/);
         if (!match) return ctx.reply("Введите число или диапазон, например 5 или 1-5.");
@@ -424,7 +479,7 @@ class TelegramSender {
         this.config.schedule.post_interval_max_minutes = max;
         this.persist();
         this.awaiting.delete(ctx.chat.id);
-        await ctx.reply(min ? `Пауза между постами: ${min}–${max} мин.` : "Пауза отключена.", this.settingsKb());
+        await ctx.reply(min ? `Пауза между постами: ${min}–${max} мин.` : "Пауза отключена.", this.scheduleKb());
       } else if (mode === "interval") {
         const m =
           txt.match(/^(\d{1,4})(?:\s*[-–—]\s*|\s+)(\d{1,4})$/) ||
@@ -448,7 +503,7 @@ class TelegramSender {
         this.persist();
         this.awaiting.delete(ctx.chat.id);
         await ctx.reply(
-          `✅ Интервал публикации: каждые <b>${mn}${mx !== mn ? "-" + mx : ""} мин</b>${mx !== mn ? " (случайно)" : ""}.\nИзменение вступит в силу после перезапуска бота.`,
+          `✅ Интервал публикации: каждые <b>${mn}${mx !== mn ? "-" + mx : ""} мин</b>${mx !== mn ? " (случайно)" : ""}.\nИзменение применено без перезапуска.`,
           { parse_mode: "HTML", ...this.settingsKb() },
         );
       } else if (mode === "footer") {
@@ -508,7 +563,8 @@ class TelegramSender {
                 {command:"api",description:"Статистика API"},
                 {command:"emoji",description:"Получить HTML эмодзи"},
                 {command:"update",description:"Управление обновлениями"},
-                {command:"restart",description:"Перезапустить сервис"}
+                {command:"restart",description:"Перезапустить сервис"},
+                {command:"cancel",description:"Отменить ввод"}
               ]},{signal:AbortSignal.any([signal,AbortSignal.timeout(15000)])});
             } catch(error) {console.warn("[TELEGRAM COMMANDS]",error.response?.error_code||error.name);}
             initialized = true;
