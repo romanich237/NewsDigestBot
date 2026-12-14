@@ -121,6 +121,7 @@ function validate(config, ready = false) {
     if (!p) continue;
     fail(typeof p.enabled==="boolean",service+": включение");
     number(p.max_chars,100,service==="vk"?4096:10000,service+": лимит символов");
+    if(service==="mastodon") { fail(typeof p.auto_hashtags==="boolean","Mastodon: автохэштеги"); fail(Number.isInteger(p.hashtag_count)&&p.hashtag_count>=1&&p.hashtag_count<=5,"Mastodon: от 1 до 5 хэштегов"); }
     if (!p.enabled) continue;
     fail(!missing(p.token),service+": укажи токен");
     if(service==="vk") fail(/^\d+$/.test(String(p.group_id)), "VK: положительный ID сообщества");
@@ -437,7 +438,7 @@ function validate(config, ready = false) {
   return [...new Set(errors)];
 }
 function prepareConfig(example, current = {}) {
-  const config = normalizeConfig(merge(merge({publication:{vk:{enabled:false,group_id:"",token:"",max_chars:4096},mastodon:{enabled:false,server:"https://mastodon.social",token:"",visibility:"public",max_chars:500}}},example), current));
+  const config = normalizeConfig(merge(merge({publication:{vk:{enabled:false,group_id:"",token:"",max_chars:4096},mastodon:{enabled:false,server:"https://mastodon.social",token:"",visibility:"public",max_chars:500,auto_hashtags:true,hashtag_count:3}}},example), current));
   config.telegram.targets = (config.telegram.targets || []).filter(
     (t) => !missing(t.chat_id),
   );

@@ -29,13 +29,27 @@ function plain(html) {
   $("p,div,li,blockquote").append("\n");
   return $.root().text().trim();
 }
-function textFor(entry, config, max) {
+function hashtags(entry, count) {
+  const title = String(entry.title || entry.item.title || "").normalize("NFKC");
+  const stop = new Set("который которая которые стало стали будет будут после перед новый новая новые снова почему когда такой также более около своих своих заявил сообщила сообщили сообщает рассказал новости сегодня теперь может могут этого своей между через время года году России".toLowerCase().split(" "));
+  const words = title.match(/[\p{L}][\p{L}\p{N}_]{2,29}/gu) || [];
+  const unique = new Map();
+  for (const word of words) {
+    const key = word.toLowerCase();
+    if (!stop.has(key) && !unique.has(key)) unique.set(key, word);
+  }
+  return [...unique.values()].slice(0,count).map(word=>"#"+word);
+}
+function textFor(entry, config, max, tags = []) {
   const body = plain(bodyFor(entry,config) || [entry.title || entry.item.title,entry.summary || entry.item.description].filter(Boolean).join("\n\n"));
   const link = config.digest.show_source !== false && validHttpUrl(entry.item.url) ? "\n\n"+entry.item.url : "";
-  const suffix = Array.from(link);
+  const selected = [...tags];
+  while (selected.length && Array.from(link+"\n\n"+selected.join(" ")).length > max-40) selected.pop();
+  const tail = link + (selected.length ? "\n\n"+selected.join(" ") : "");
+  const suffix = Array.from(tail);
   if (suffix.length >= max) throw new Error("Ссылка превышает лимит публикации");
   const chars = Array.from(body), room = max-suffix.length;
-  return (chars.length > room ? chars.slice(0,room-1).join("").trimEnd()+"…" : body)+link;
+  return (chars.length > room ? chars.slice(0,room-1).join("").trimEnd()+"…" : body)+tail;
 }
 async function send(target, row) {
   const opts = {timeout:20000,maxRedirects:0,maxContentLength:1048576,proxy:false,httpsAgent:publicAgent};
@@ -55,7 +69,7 @@ class SocialPublisher {
       const key = createHash("sha256").update(target.id+":"+entry.item.url).digest("hex");
       try {
         const max = Math.min(target.cfg.max_chars,this.config.digest.max_post_chars || Infinity);
-        this.db.enqueueSocial({id:randomUUID(),key,target:target.id,body:textFor(entry,this.config,max)});
+        this.db.enqueueSocial({id:randomUUID(),key,target:target.id,body:textFor(entry,this.config,max,target.service==="mastodon" && target.cfg.auto_hashtags !== false ? hashtags(entry,target.cfg.hashtag_count ?? 3) : [])});
       } catch(e) { console.warn("[SOCIAL] Не удалось подготовить публикацию:",e.message); }
     }
   }
@@ -80,4 +94,4 @@ class SocialPublisher {
     }
   }
 }
-module.exports = {SocialPublisher,mastodonOrigin,textFor};
+module.exports = {SocialPublisher,mastodonOrigin,textFor,hashtags};
