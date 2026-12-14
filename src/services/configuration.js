@@ -116,6 +116,16 @@ function validate(config, ready = false) {
       `Не заполнен раздел ${section}`,
     );
   if (errors.length) return errors;
+  for (const service of ["vk","mastodon"]) {
+    const p=config.publication?.[service];
+    if (!p) continue;
+    fail(typeof p.enabled==="boolean",service+": включение");
+    number(p.max_chars,100,service==="vk"?4096:10000,service+": лимит символов");
+    if (!p.enabled) continue;
+    fail(!missing(p.token),service+": укажи токен");
+    if(service==="vk") fail(/^\d+$/.test(String(p.group_id)), "VK: положительный ID сообщества");
+    else { try { require("./social_publisher").mastodonOrigin(p.server); } catch(e){errors.push(e.message);} fail(["public","unlisted","private"].includes(p.visibility),"Mastodon: видимость"); }
+  }
   fail(
     Array.isArray(config.telegram.targets),
     "Получатели должны быть списком",
@@ -427,7 +437,7 @@ function validate(config, ready = false) {
   return [...new Set(errors)];
 }
 function prepareConfig(example, current = {}) {
-  const config = normalizeConfig(merge(example, current));
+  const config = normalizeConfig(merge(merge({publication:{vk:{enabled:false,group_id:"",token:"",max_chars:4096},mastodon:{enabled:false,server:"https://mastodon.social",token:"",visibility:"public",max_chars:500}}},example), current));
   config.telegram.targets = (config.telegram.targets || []).filter(
     (t) => !missing(t.chat_id),
   );

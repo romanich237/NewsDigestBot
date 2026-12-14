@@ -15,6 +15,7 @@ let config = {},
 const invalidJSON = new Set();
 const SECTIONS = [
   ["overview", "Обзор", "Состояние и публикации", []],
+  ["publication","Социальные сети","Дополнительные площадки для публикации. Telegram остаётся основным ботом.",["publication"]],
   [
     "telegram",
     "Telegram",
@@ -71,6 +72,12 @@ const SECTIONS = [
   ],
 ];
 const META = {
+  vk:["ВКонтакте","Токен с правом wall.post и положительный ID сообщества"],
+  mastodon:["Mastodon","Адрес любого совместимого сервера и токен с правом write:statuses"],
+  group_id:["ID сообщества","Числовой ID без минуса"],
+  server:["Сервер Mastodon","Например https://mastodon.social"],
+  visibility:["Видимость","public, unlisted или private"],
+  max_chars:["Лимит символов","Укажи лимит площадки"],
   editor_prompt:["Редактор промпта","Дополнительные инструкции редакции"],
   source_priority:["Приоритет источников","Домены или точные названия в порядке приоритета"],
   source_blacklist:["Чёрный список","Домены или точные названия"],
