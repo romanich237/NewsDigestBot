@@ -24,6 +24,7 @@ class TelegramSender {
     this.bot = new Telegraf(this.cfg.bot_token);
     this.onApi = onApi;
     this.awaiting = new Map();
+    this.manualPreviews = new Map();
     this.saveConfig = null;
     this.bot.use(async (ctx, next) => {
       if (!this.isAllowed(ctx)) {
@@ -214,8 +215,9 @@ class TelegramSender {
     this.bot.command("panel", async (ctx) => this.sendPanel(ctx.chat.id));
     const run = async (ctx) => {
       try {
-        await ctx.reply("Собираю дайджест…");
-        await this.onPreview(ctx.chat.id, ctx.chat.type);
+        if (ctx.chat.type !== "private") return ctx.reply("Открой личный чат с ботом.");
+        await ctx.reply("Подбираю одну новость…");
+        await this.showManualPreview(ctx);
       } catch (e) {
         console.error(e);
         await ctx.reply(`Ошибка: ${e.message}`);
@@ -239,11 +241,36 @@ class TelegramSender {
       await ctx.editMessageText(premiumHtml(text),premium).catch(()=>ctx.editMessageText(text,options).catch(()=>{}));
     });
     this.bot.action("digest_now", async (ctx) => {
-      await ctx.answerCbQuery("Собираю дайджест…");
+      await ctx.answerCbQuery("Подбираю одну новость…");
       try {
-        await this.onPreview(ctx.chat.id, ctx.chat.type);
+        if (ctx.chat.type !== "private") return ctx.reply("Открой личный чат с ботом.");
+        await this.showManualPreview(ctx);
       } catch (e) {
         await ctx.reply(`Ошибка: ${e.message}`);
+      }
+    });
+    this.bot.action(/^manual_(yes|no)_([a-f0-9]{16})$/, async ctx => {
+      if (ctx.chat?.type !== "private") return ctx.answerCbQuery("Нет доступа.");
+      const id = ctx.match[2];
+      const preview = this.manualPreviews.get(id);
+      if (!preview || preview.user !== String(ctx.from.id) || preview.chat !== ctx.chat.id || preview.expires < Date.now())
+        return ctx.answerCbQuery("Предпросмотр истёк или уже обработан.");
+      if (preview.busy) return ctx.answerCbQuery("Публикация уже выполняется.");
+      if (ctx.match[1] === "no") {
+        this.manualPreviews.delete(id);
+        await ctx.answerCbQuery("Отменено");
+        await ctx.editMessageText("Новость не опубликована.").catch(()=>{});
+        return;
+      }
+      preview.busy = true;
+      await ctx.answerCbQuery("Публикую…").catch(()=>{});
+      try {
+        const result = await this.onPublishPreview(preview.entry);
+        this.manualPreviews.delete(id);
+        await ctx.editMessageText("Новость опубликована. Каналов: " + result.sent + (result.failed ? ". Не удалось отправить: " + result.failed : "")).catch(()=>{});
+      } catch (error) {
+        preview.busy = false;
+        await ctx.reply(error.message);
       }
     });
     this.bot.action("api_stats", async (ctx) => {
@@ -406,8 +433,27 @@ class TelegramSender {
   async stop() {
     this.bot.stop("shutdown");
   }
-  setPreviewHandler(fn) {
+  async showManualPreview(ctx) {
+    for (const [id, item] of this.manualPreviews) {
+      if (!item.busy && (item.expires < Date.now() || item.user === String(ctx.from.id))) this.manualPreviews.delete(id);
+    }
+    if (this.manualPreviews.size >= 100) throw new Error("Слишком много ожидающих публикаций.");
+    const entry = await this.onPreview();
+    const html = this.formatSingle(entry, 1);
+    await sendFormatted(this.bot.telegram, ctx.chat.id, html, this.config);
+    const channels = this.getManualChannels();
+    if (!channels.length) return;
+    const id = require("crypto").randomBytes(8).toString("hex");
+    this.manualPreviews.set(id, {entry, user:String(ctx.from.id), chat:ctx.chat.id, expires:Date.now()+30*60000, busy:false});
+    await ctx.reply("Опубликовать эту новость в подключённых Telegram-каналах ("+channels.length+")?", Markup.inlineKeyboard([
+      [Markup.button.callback("✅ Опубликовать", "manual_yes_"+id)],
+      [Markup.button.callback("❌ Не публиковать", "manual_no_"+id)]
+    ]));
+  }
+  setPreviewHandler(fn, publish, channels) {
     this.onPreview = fn;
+    this.onPublishPreview = publish;
+    this.getManualChannels = channels;
   }
 }
 module.exports = TelegramSender;

@@ -138,6 +138,49 @@ async function main() {
       activeRuns--;
     }
   }
+  function manualChannels() {
+    return [...new Set(config.telegram.targets
+      .filter(t => t.enabled !== false && t.type === "channel")
+      .map(t => String(t.chat_id)))];
+  }
+  async function previewOne() {
+    if (!ready || paused || applying || shutting || activeRuns)
+      throw new Error("Бот занят или не настроен. Попробуй позже.");
+    activeRuns++;
+    try {
+      const all = await fetcher.fetchAll();
+      const fresh = db.filterUnpublished(all, config.digest.dedup_similarity || 0.86, jaccard, config.digest.memory_days || 30);
+      if (!fresh.length) throw new Error("Новых подходящих новостей нет.");
+      const item = (await fetcher.enrichArticles(fresh.slice(0,1)))[0];
+      if (!item) throw new Error("Не удалось получить новость.");
+      generator.calls = 0;
+      return await generator.generateOne(item);
+    } finally { activeRuns--; }
+  }
+  async function publishPreview(entry) {
+    if (!ready || paused || applying || shutting || activeRuns)
+      throw new Error("Бот занят или не настроен. Попробуй позже.");
+    const channels = manualChannels();
+    if (!channels.length) throw new Error("Нет включённых Telegram-каналов.");
+    if (db.hasPublished(entry.item, config.digest.dedup_similarity || 0.86, jaccard))
+      throw new Error("Эта новость уже опубликована.");
+    activeRuns++;
+    let sent = 0;
+    const failures = [];
+    try {
+      const html = telegram.formatSingle(entry, 1);
+      for (const id of channels) {
+        try {
+          // Explicit approval publishes immediately, without the scheduled delay.
+          await require("./services/post_format").sendFormatted(telegram.bot.telegram, id, html, config);
+          sent++;
+        } catch (error) { failures.push(id); console.error("[MANUAL PUBLISH]", error.message); }
+      }
+      if (sent) db.addPublished([{title:entry.item.title,url:entry.item.url,published_at:new Date().toISOString()}]);
+      if (!sent) throw new Error("Не удалось опубликовать новость ни в одном канале. Проверь права бота.");
+      return {sent, failed:failures.length};
+    } finally { activeRuns--; }
+  }
   async function runScheduled() {
     for (const id of targetIds()) {
       try {
@@ -181,7 +224,7 @@ async function main() {
       telegram = new TelegramSender(config, report, new PublicationPacer(db, config.schedule, { stopped: () => paused || shutting }));
       telegram.twoFactor = twoFactor;
       telegram.setConfigSaver(() => saveConfig(configFile, config));
-      telegram.setPreviewHandler((chatId) => runAndSend(chatId));
+      telegram.setPreviewHandler(previewOne, publishPreview, manualChannels);
       ready = true;
       lastError = "";
       const activeBot = telegram;
