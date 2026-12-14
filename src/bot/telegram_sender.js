@@ -197,14 +197,26 @@ class TelegramSender {
     );
   }
   register() {
-    this.bot.start(async (ctx) =>
-      ctx.reply(
+    this.bot.start(async (ctx) => {
+      const payload=ctx.startPayload || '';
+      if(payload.startsWith('auth_')) {
+        if(ctx.chat.type!=='private'||!/^auth_[A-Za-z0-9_-]{32}$/.test(payload)) return ctx.reply('Недопустимый запрос.');
+        const link=payload.slice(5), v=this.twoFactor?.inspect(link,ctx.from.id);
+        if(!v)return ctx.reply('Запрос недействителен или истёк.');
+        return ctx.reply('Запрос входа в веб-панель. Сверь код с браузером: '+v.code+'\nПодтверждай только собственный вход.',Markup.inlineKeyboard([[Markup.button.callback('Подтвердить','auth_yes_'+link),Markup.button.callback('Отклонить','auth_no_'+link)]]));
+      }
+      return ctx.reply(
         "Привет! Я NewsDigestBot.\n\nКоманды:\n/panel — панель управления кнопками\n/preview — собрать и отправить дайджест в этот чат\n/digest — пересобрать дайджест\n/api — статистика API (только разрешённому пользователю).",
         Markup.inlineKeyboard([
           [Markup.button.callback("🎛 Открыть панель", "panel")],
         ]),
-      ),
-    );
+      );
+    });
+    this.bot.action(/^auth_(yes|no)_([A-Za-z0-9_-]{32})$/,async ctx=>{
+      if(ctx.chat?.type!=='private'||!this.twoFactor?.decide(ctx.match[2],ctx.from.id,ctx.match[1]==='yes'))return ctx.answerCbQuery('Запрос истёк или уже обработан.');
+      await ctx.answerCbQuery();
+      await ctx.editMessageText(ctx.match[1]==='yes'?'Вход подтверждён. Вернись в браузер.':'Вход отклонён.');
+    });
     this.bot.command("panel", async (ctx) => this.sendPanel(ctx.chat.id));
     const run = async (ctx) => {
       try {

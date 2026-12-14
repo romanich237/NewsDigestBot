@@ -28,7 +28,7 @@ const STATIC_FILES = {
 };
 
 function createWebServer(context) {
-  const { config, apply, status, runNow, report } = context;
+  const { config, apply, status, runNow, report, twoFactor, botUsername } = context;
   const root = context.root || path.resolve(__dirname, "../..");
   const publicDir = path.join(root, "public/panel");
   const sessions = new Map();
@@ -86,16 +86,22 @@ function createWebServer(context) {
       if (url.pathname === "/api/login" && req.method === "POST") {
         if(loginActive>=2||!rate("login:"+clientIp(req),8,900000))return send(429,{error:"Повтори вход позже"});
         loginActive++;
-        try{return await login(req,send,config,sessions,attempts);}finally{loginActive--;}
+        try{return await login(req,send,config,sessions,attempts,twoFactor,botUsername);}finally{loginActive--;}
       }
 
+      if(url.pathname==="/api/login/confirm"&&req.method==="POST"){
+        const browser=/(?:^|;\s*)news_pending=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie||"")?.[1];
+        const state=twoFactor.poll(browser);
+        if(state==="approved")return issueSession(req,send,config,sessions);
+        return send(200,{state});
+      }
       const token = cookie(req);
       const sessionKey=token&&digest(token).toString('hex');
       const session = sessions.get(sessionKey);
       if (
         !session ||
         session.until < Date.now() ||
-        session.password !== digest(config.web.password).toString("hex")
+        session.password !== digest(JSON.stringify([config.web.password,config.web.telegram_2fa,config.telegram.allowed_user_ids,config.telegram.bot_token])).toString("hex")
       ) {
         if (token) sessions.delete(sessionKey);
         return send(401, { error: "Войди в панель" });
@@ -201,7 +207,7 @@ function createWebServer(context) {
   });
 }
 
-async function login(req, send, config, sessions, attempts) {
+async function login(req, send, config, sessions, attempts, twoFactor, botUsername) {
   const ip = clientIp(req);
   const now = Date.now();
   for (const [key, value] of attempts)
@@ -221,6 +227,19 @@ async function login(req, send, config, sessions, attempts) {
     return send(401, { error: "Неверный пароль" });
   }
   attempts.delete(ip);
+  if(config.web.telegram_2fa){
+    if(!config.telegram.allowed_user_ids?.length)return send(503,{error:"Не настроены администраторы 2FA"});
+    const username=await botUsername();
+    if(!/^[A-Za-z0-9_]{5,32}$/.test(username))throw new Error("Бот недоступен");
+    const challenge=twoFactor.create();
+    const secure=secureRequest(req)?"; Secure":"";
+    return send(200,{pending:true,link:"https://t.me/"+username+"?start=auth_"+challenge.link,code:challenge.code},undefined,{"Set-Cookie":"news_pending="+challenge.browser+"; HttpOnly; SameSite=Strict; Path=/api/login/confirm; Max-Age=300"+secure});
+  }
+  return issueSession(req,send,config,sessions);
+}
+function secureRequest(req){return !!req.socket.encrypted||(["127.0.0.1","::1","::ffff:127.0.0.1"].includes(req.socket.remoteAddress)&&req.headers["x-forwarded-proto"]==="https");}
+function issueSession(req,send,config,sessions){
+  const now=Date.now();
   for (const [key, value] of sessions)
     if (value.until < now) sessions.delete(key);
   if (sessions.size >= 100) sessions.delete(sessions.keys().next().value);
@@ -229,12 +248,12 @@ async function login(req, send, config, sessions, attempts) {
   sessions.set(digest(token).toString('hex'), {
     until: now + 12 * 3600000,
     csrf,
-    password: digest(config.web.password).toString("hex"),
+    password: digest(JSON.stringify([config.web.password,config.web.telegram_2fa,config.telegram.allowed_user_ids,config.telegram.bot_token])).toString("hex"),
   });
   const secure =
-    req.headers["x-forwarded-proto"] === "https" || req.socket.encrypted;
+    secureRequest(req);
   return send(200, { ok: true, csrf }, undefined, {
-    "Set-Cookie": `news_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200${secure ? "; Secure" : ""}`,
+    "Set-Cookie": [`news_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200${secure ? "; Secure" : ""}`, "news_pending=; HttpOnly; SameSite=Strict; Path=/api/login/confirm; Max-Age=0"+(secure?"; Secure":"")],
   });
 }
 

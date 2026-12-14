@@ -52,6 +52,7 @@ async function main() {
   db.cleanup(config.digest.memory_days || 30);
   const maintenance=setInterval(()=>{try{db.cleanup(config.digest.memory_days||30)}catch(e){console.error('[DB]',e.message)}},3600000);
   maintenance.unref();
+  const twoFactor = new (require('./web/two_factor'))(config);
   let tracker, fetcher, generator, telegram, timer, cronTask, updater, stopDns;
   let activeRuns = 0,
     paused = false,
@@ -166,6 +167,7 @@ async function main() {
         new LlmClient(resolveLlm(config), tracker),
       );
       telegram = new TelegramSender(config, report, new PublicationPacer(db, config.schedule, { stopped: () => paused || shutting }));
+      telegram.twoFactor = twoFactor;
       telegram.setConfigSaver(() => saveConfig(configFile, config));
       telegram.setPreviewHandler((chatId) => runAndSend(chatId));
       ready = true;
@@ -227,6 +229,8 @@ async function main() {
     web = createWebServer({
       config,
       root: ROOT,
+      twoFactor,
+      botUsername: async () => { if (!ready || !telegram) throw new Error('Telegram-бот недоступен'); return (telegram.bot.botInfo || await telegram.bot.telegram.getMe()).username; },
       apply: applyConfig,
       status,
       report,

@@ -348,6 +348,11 @@ function validate(config, ready = false) {
       if (value !== null && value !== undefined)
         number(value, 0, 1000000, "Цена API");
     }
+  if(config.web.telegram_2fa===true){
+    fail(config.setup?.completed===true,"2FA: сначала заверши настройку бота");
+    fail(config.telegram.allowed_user_ids.length>0,"2FA: добавь администратора");
+    fail(/^\\d{5,}:[a-zA-Z0-9_-]{20,}$/.test(config.telegram.bot_token||""),"2FA: укажи токен бота");
+  }
   if (config.web.enabled) {
     number(config.web.port, 1, 65535, "Порт панели");
     fail(!missing(config.web.password), "Задай пароль панели");
