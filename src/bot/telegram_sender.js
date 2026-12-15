@@ -174,14 +174,14 @@ class TelegramSender {
       "Сбор: "+(s.interval_min_minutes? s.interval_min_minutes+"–"+s.interval_max_minutes+" мин":escapeHtml(s.cron)),
       "Пауза между постами: "+(s.post_interval_min_minutes?s.post_interval_min_minutes+"–"+s.post_interval_max_minutes+" мин":"выключена"),
       "Тихие часы: "+(s.quiet_enabled?s.quiet_start+"–"+s.quiet_end:"выключены"),
-      "Часовой пояс: "+escapeHtml(s.timezone)].join("\n");
+      "Текущее время: "+require("../services/local_clock").localClock(s.timezone)].join("\n");
   }
   scheduleKb() {
     return Markup.inlineKeyboard([
       [Markup.button.callback("⏱ Интервал сбора","ask_interval")],
       [Markup.button.callback("⏳ Пауза между постами","ask_post_interval")],
       [Markup.button.callback("🌙 Тихие часы","ask_quiet")],
-      [Markup.button.callback("🌐 Часовой пояс","ask_timezone")],
+      [Markup.button.callback("🌐 Текущее время","ask_timezone")],
       [Markup.button.callback("⬅️ Назад","settings")]
     ]);
   }
@@ -440,7 +440,7 @@ class TelegramSender {
     });
     for(const [action,mode,prompt] of [
       ["ask_quiet","quiet","🌙 Когда не публиковать? Введи 23:00-08:00 или off для отключения."],
-      ["ask_timezone","timezone","🌐 Введи часовой пояс, например Europe/Moscow."]
+      ["ask_timezone","timezone","🌐 Введи текущее местное время в формате ЧЧ:ММ, например 14:30."]
     ])this.bot.action(action,async ctx=>{
       if(!this.isOperator(ctx))return ctx.answerCbQuery("Нет доступа.");
       await ctx.answerCbQuery();
@@ -515,8 +515,7 @@ class TelegramSender {
             Object.assign(schedule,{quiet_enabled:true,quiet_start:start,quiet_end:end});
           }
         } else {
-          try {new Intl.DateTimeFormat("ru",{timeZone:txt});}catch{return ctx.reply("Неизвестный часовой пояс. Пример: Europe/Moscow.");}
-          schedule.timezone=txt;
+          try {schedule.timezone=require("../services/local_clock").zoneFromClock(txt,new Date(),[schedule.timezone]);}catch(error){return ctx.reply(error.message);}
         }
         this.persist();
         this.awaiting.delete(ctx.chat.id);
