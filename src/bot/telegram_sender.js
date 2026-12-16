@@ -372,6 +372,17 @@ class TelegramSender {
         await ctx.reply(`Ошибка: ${e.message}`);
       }
     });
+    this.bot.action(/^manual_edit_(media|button|link|preview|clear)_([a-f0-9]{16})$/,async ctx=>{
+      if(!this.isOperator(ctx))return ctx.answerCbQuery("Нет доступа.");
+      const preview=this.manualPreviews.get(ctx.match[2]);
+      if(!preview||preview.user!==String(ctx.from.id)||preview.chat!==ctx.chat.id||preview.busy||preview.expires<Date.now())return ctx.answerCbQuery("Предпросмотр истёк.");
+      await ctx.answerCbQuery();
+      const mode=ctx.match[1];
+      if(mode==="preview")return require("../services/manual_post").sendManual(this.bot.telegram,ctx.chat.id,this.formatSingle(preview.entry,1),preview.entry,this.config);
+      if(mode==="clear"){delete preview.entry.media;delete preview.entry.buttons;delete preview.entry.links;return ctx.reply("Вложения и ссылки удалены.");}
+      this.awaiting.set(ctx.chat.id,"editpost:"+mode+":"+ctx.match[2]);
+      return ctx.reply({media:"Отправь фото, видео или документ.",button:"Название | https://ссылка | цвет (обычный, синий, зелёный, красный)",link:"Текст ссылки | https://ссылка"}[mode]);
+    });
     this.bot.action(/^manual_(yes|no)_([a-f0-9]{16})$/, async ctx => {
       if (ctx.chat?.type !== "private") return ctx.answerCbQuery("Нет доступа.");
       const id = ctx.match[2];
@@ -512,9 +523,19 @@ class TelegramSender {
       }
       if (!mode) return;
       if(!this.isOperator(ctx))return;
+      if(typeof mode==="string"&&mode.startsWith("editpost:")) {
+        const [,kind,id]=mode.split(":");const preview=this.manualPreviews.get(id);
+        if(!preview||preview.user!==String(ctx.from.id)||preview.busy||preview.expires<Date.now()){this.awaiting.delete(ctx.chat.id);return ctx.reply("Предпросмотр истёк.");}
+        const helper=require("../services/manual_post");
+        try {
+          if(kind==="media"){const media=helper.attachment(ctx.message);if(!media)throw Error("Отправь фото, видео или документ.");preview.entry.media=media;}
+          else {const key=kind==="button"?"buttons":"links";const list=preview.entry[key]||[];if(list.length>=5)throw Error("Не более пяти элементов.");preview.entry[key]=[...list,helper.parseLink(txt,kind==="button")];}
+          this.awaiting.delete(ctx.chat.id);return ctx.reply("✅ Добавлено. Нажми «Предпросмотр» в меню новости.");
+        }catch(error){return ctx.reply(error.message);}
+      }
       if(mode==="manual_news") {
         if(txt.length<20||txt.length>16000)return ctx.reply("Отправь текст новости от 20 до 16000 символов.");
-        try {await ctx.reply("📝 Обрабатываю новость…");await this.showManualPreview(ctx,undefined,txt);this.awaiting.delete(ctx.chat.id);}
+        try {await ctx.reply("📝 Обрабатываю новость…");await this.showManualPreview(ctx,undefined,txt,require("../services/manual_post").attachment(ctx.message));this.awaiting.delete(ctx.chat.id);}
         catch(error){await ctx.reply("⚠️ "+error.message);}
         return;
       }
@@ -683,19 +704,23 @@ class TelegramSender {
     this.pollingAbort?.abort();
     if (task) await task;
   }
-  async showManualPreview(ctx, channel, manualText) {
+  async showManualPreview(ctx, channel, manualText, media) {
     for (const [id, item] of this.manualPreviews) {
       if (!item.busy && (item.expires < Date.now() || item.user === String(ctx.from.id))) this.manualPreviews.delete(id);
     }
     if (this.manualPreviews.size >= 100) throw new Error("Слишком много ожидающих публикаций.");
     const entry = await this.onPreview(channel,manualText);
+    if(media)entry.media=media;
     const html = this.formatSingle(entry, 1);
-    await sendFormatted(this.bot.telegram, ctx.chat.id, html, this.config);
+    await require("../services/manual_post").sendManual(this.bot.telegram,ctx.chat.id,html,entry,this.config);
     const channels = this.getManualChannels();
     if (!channels.length) return;
     const id = require("crypto").randomBytes(8).toString("hex");
     this.manualPreviews.set(id, {entry, user:String(ctx.from.id), chat:ctx.chat.id, expires:Date.now()+30*60000, busy:false});
     await ctx.reply("📰 Опубликовать эту новость в подключённых Telegram-каналах ("+channels.length+")?", Markup.inlineKeyboard([
+      [Markup.button.callback("📎 Вложение","manual_edit_media_"+id),Markup.button.callback("🔗 Кнопка","manual_edit_button_"+id)],
+      [Markup.button.callback("Ссылка в тексте","manual_edit_link_"+id)],
+      [Markup.button.callback("🔎 Предпросмотр","manual_edit_preview_"+id),Markup.button.callback("Очистить","manual_edit_clear_"+id)],
       [Markup.button.callback("✅ Опубликовать", "manual_yes_"+id)],
       [Markup.button.callback("❌ Не публиковать", "manual_no_"+id)]
     ]));
