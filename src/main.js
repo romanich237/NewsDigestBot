@@ -62,6 +62,7 @@ async function main() {
   const twoFactor = new (require('./web/two_factor'))(config);
   let tracker, fetcher, generator, telegram, timer, cronTask, updater;
   let activeRuns = 0,
+    manualBusy = false,
     paused = false,
     applying = false,
     lastError = "",
@@ -143,30 +144,41 @@ async function main() {
       .filter(t => t.enabled !== false && t.type === "channel")
       .map(t => String(t.chat_id)))];
   }
-  async function previewOne(channel) {
-    if (!ready || paused || applying || shutting || restarting || activeRuns)
-      throw new Error("Бот занят или не настроен. Попробуй позже.");
+  async function previewOne(channel, manualText) {
+    if (!ready || !generator) throw new Error("Бот не подключён. Проверь настройки и состояние сервиса.");
+    if (paused || applying || shutting || restarting) throw new Error("Сервис обновляется или применяет настройки.");
+    if (manualBusy) throw new Error("Ручная новость уже обрабатывается.");
+    manualBusy=true;
     activeRuns++;
     try {
+      const manualGenerator=new DigestGenerator(config,generator.llm);
+      if(manualText) {
+        const title=Array.from(manualText.split(/\n/).find(x=>x.trim())||manualText).slice(0,160).join('');
+        const item={title,description:manualText,source:'Ручная новость',sourceType:'telegram',url:'manual:'+require('crypto').createHash('sha256').update(manualText).digest('hex'),publishedAt:new Date().toISOString()};
+        const entry=await manualGenerator.fitEntry(await manualGenerator.generateManual(item));
+        if(!entry)throw new Error('Не удалось подготовить новость в заданном лимите.');
+        return entry;
+      }
       const all = channel ? (await fetcher.fetchTelegram(channel)).filter(x=>Date.parse(x.publishedAt)>=Date.now()-(config.digest.lookback_hours||48)*3600000&&Date.parse(x.publishedAt)<=Date.now()+300000).sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt)) : await fetcher.fetchAll(true);
       const fresh = db.filterUnpublished(all, config.digest.dedup_similarity || 0.86, jaccard, config.digest.memory_days || 30, true);
       if (!fresh.length) throw new Error("Новых непоказанных новостей пока нет. Попробуй позже.");
       const item = (await fetcher.enrichArticles(fresh.slice(0,1)))[0];
       if (!item) throw new Error("Не удалось получить новость.");
-      generator.calls = 0;
-      const entry=await generator.fitEntry(await generator.generateOne(item));
+      const entry=await manualGenerator.fitEntry(await manualGenerator.generateOne(item));
       if(!entry)throw new Error("Не удалось подготовить полноценную новость в заданном лимите символов.");
       db.rememberPreview(entry.item);
       return entry;
-    } finally { activeRuns--; }
+    } finally { manualBusy=false; activeRuns--; }
   }
   async function publishPreview(entry) {
-    if (!ready || paused || applying || shutting || restarting || activeRuns)
-      throw new Error("Бот занят или не настроен. Попробуй позже.");
+    if (!ready || paused || applying || shutting || restarting)
+      throw new Error("Сервис не подключён или обновляется.");
+    if(manualBusy)throw new Error("Ручная операция уже выполняется.");
     const channels = manualChannels();
     if (!channels.length) throw new Error("Нет включённых Telegram-каналов.");
     if (db.hasPublished(entry.item, config.digest.dedup_similarity || 0.86, jaccard))
       throw new Error("Эта новость уже опубликована.");
+    manualBusy=true;
     activeRuns++;
     let sent = 0;
     const failures = [];
@@ -183,7 +195,7 @@ async function main() {
       if (sent) db.addPublished([{title:entry.item.title,url:entry.item.url,published_at:new Date().toISOString()}]);
       if (!sent) throw new Error("Не удалось опубликовать новость ни в одном канале. Проверь права бота.");
       return {sent, failed:failures.length};
-    } finally { activeRuns--; }
+    } finally { manualBusy=false; activeRuns--; }
   }
   async function runScheduled() {
     if(quietNow(config.schedule,Date.now()))return;
@@ -228,6 +240,7 @@ async function main() {
         new LlmClient(resolveLlm(config), tracker),
       );
       telegram = new TelegramSender(config, report, new PublicationPacer(db, config.schedule, { stopped: () => paused || shutting }));
+      telegram.isPublished=item=>db.hasPublished(item,config.digest.dedup_similarity||0.86,jaccard);
       telegram.service={
         status,
         check:async()=>{

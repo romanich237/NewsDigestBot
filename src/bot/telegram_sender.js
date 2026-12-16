@@ -92,6 +92,7 @@ class TelegramSender {
   }
   async publish(chatId, html, items, onPublished, image) {
     await this.pacer?.before(chatId);
+    if(this.isPublished && items.some(entry=>this.isPublished(entry.item)))return;
     if (image) await this.sendImage(image, chatId);
     if(items.length===1)html=await require("../services/interactive").appendInteractive(this.bot.telegram,chatId,html,items[0],this.config);
     await sendFormatted(this.bot.telegram, chatId, html, this.config);
@@ -144,6 +145,7 @@ class TelegramSender {
     return Markup.inlineKeyboard([
       [Markup.button.callback("📰 Дайджест сейчас", "digest_now")],
       [Markup.button.callback("📰 Дайджест из канала","channel_digest")],
+      [Markup.button.callback("📝 Ручная новость","manual_input")],
       [Markup.button.callback("📊 Статистика API", "api_stats")],
       [Markup.button.callback("⚙️ Настройки", "settings"),Markup.button.callback("🖥 Сервис","service_panel")],
     ]);
@@ -248,6 +250,13 @@ class TelegramSender {
     return ctx.reply("📰 Выбери источник. Бот подготовит последнюю ещё не показанную новость из этого канала.",Markup.inlineKeyboard(rows));
   }
   register() {
+    const manualInput=async ctx=>{
+      if(!this.isOperator(ctx))return ctx.reply("Нет доступа.");
+      this.awaiting.set(ctx.chat.id,"manual_news");
+      await ctx.reply("📝 Отправь или перешли текст новости. ИИ сократит и перефразирует его. /cancel — отмена.");
+    };
+    this.bot.command("news",manualInput);
+    this.bot.action("manual_input",async ctx=>{await ctx.answerCbQuery();return manualInput(ctx);});
     this.bot.command("channel",ctx=>this.channelDigestMenu(ctx));
     this.bot.action("channel_digest",async ctx=>{await ctx.answerCbQuery();return this.channelDigestMenu(ctx);});
     this.bot.action(/^cd_(pick|page)_([a-f0-9]{12})_(\d+)$/,async ctx=>{
@@ -490,9 +499,9 @@ class TelegramSender {
         })
         .catch(() => {});
     });
-    this.bot.on("text", async (ctx) => {
+    this.bot.on(["text","photo","video","document"], async (ctx) => {
       const mode = this.awaiting.get(ctx.chat.id);
-      const txt = String(ctx.message?.text || "").trim();
+      const txt = String(ctx.message?.text || ctx.message?.caption || "").trim();
       if (txt.startsWith("/")) return;
       const entities = ctx.message.entities || [];
       const hasEmoji = entities.some(e => e.type === "custom_emoji");
@@ -503,6 +512,12 @@ class TelegramSender {
       }
       if (!mode) return;
       if(!this.isOperator(ctx))return;
+      if(mode==="manual_news") {
+        if(txt.length<20||txt.length>16000)return ctx.reply("Отправь текст новости от 20 до 16000 символов.");
+        try {await ctx.reply("📝 Обрабатываю новость…");await this.showManualPreview(ctx,undefined,txt);this.awaiting.delete(ctx.chat.id);}
+        catch(error){await ctx.reply("⚠️ "+error.message);}
+        return;
+      }
       if(mode==="quiet"||mode==="timezone") {
         const schedule=this.config.schedule;
         if(mode==="quiet") {
@@ -668,12 +683,12 @@ class TelegramSender {
     this.pollingAbort?.abort();
     if (task) await task;
   }
-  async showManualPreview(ctx, channel) {
+  async showManualPreview(ctx, channel, manualText) {
     for (const [id, item] of this.manualPreviews) {
       if (!item.busy && (item.expires < Date.now() || item.user === String(ctx.from.id))) this.manualPreviews.delete(id);
     }
     if (this.manualPreviews.size >= 100) throw new Error("Слишком много ожидающих публикаций.");
-    const entry = await this.onPreview(channel);
+    const entry = await this.onPreview(channel,manualText);
     const html = this.formatSingle(entry, 1);
     await sendFormatted(this.bot.telegram, ctx.chat.id, html, this.config);
     const channels = this.getManualChannels();
