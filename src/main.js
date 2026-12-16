@@ -409,6 +409,7 @@ async function main() {
       requestUpdate: () => updater?.requestNow() || false,
       status,
       report,
+      assistantLlm: () => generator?.llm,
       apiStatistics: () => buildApiReport.statistics(config, tracker || new ApiTracker(db,config)),
       runNow: async () => {
         const id = targetIds()[0];

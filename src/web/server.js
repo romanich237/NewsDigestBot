@@ -194,6 +194,22 @@ function createWebServer(context) {
             "news_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0",
         });
       }
+      if (url.pathname === "/api/assistant" && req.method === "POST") {
+        rateLimitTest(tests, token);
+        const data = await body(req);
+        if (data.revision !== revision()) return send(409,{error:"Настройки изменились. Обнови страницу."});
+        const result = await require("../assistant/agent").propose(config,context.assistantLlm?.(),data.message,data.history);
+        const next=structuredClone(config);
+        for(const change of result.changes) {
+          const keys=change.path.split(".");
+          let target=next;
+          for(const key of keys.slice(0,-1))target=target[key];
+          target[keys.at(-1)]=change.value;
+        }
+        const errors=validate(next,false);
+        if(errors.length)return send(400,{error:"Предложение ИИ не прошло проверку",errors});
+        return send(200,result);
+      }
       if (url.pathname === "/api/config" && req.method === "GET")
         return send(200, { ...settings(), csrf: session.csrf });
       if (url.pathname === "/api/config" && req.method === "POST") {

@@ -1,4 +1,5 @@
 "use strict";
+const assistantHistory=[];
 const $ = (id) => document.getElementById(id);
 let config = {},
   secrets = new Set(),
@@ -16,6 +17,7 @@ let config = {},
 const invalidJSON = new Set();
 const SECTIONS = [
   ["overview", "Обзор", "Состояние и публикации", []],
+  ["assistant","ИИ-ассистент","Управление настройками через подключённую модель.",[]],
   ["publication","Другие соцсети","Подключи дополнительные площадки, если они нужны.",["publication"]],
   [
     "telegram",
@@ -1093,6 +1095,7 @@ function show(name) {
   $("sectionTitle").textContent = section[1];
   $("sectionDescription").textContent = setupRequired ? "" : section[2];
   $("fields").replaceChildren();
+  if(name==="assistant"){renderAssistant();return;}
   const keys =
     name === "ai"
       ? [
@@ -1492,3 +1495,38 @@ loadConfig().catch(() => {});
 setInterval(() => {
   if (!$("app").hidden) refresh();
 }, 15000);
+
+function renderAssistant(){
+  const root=$("fields"), log=node("div",{class:"group"}), input=node("textarea",{placeholder:"Что изменить в настройках?",rows:3,maxlength:3000}), send=node("button",{type:"button"},"Отправить");
+  const add=(role,content)=>{const p=node("p",{},(role==="user"?"Вы: ":"Ассистент: ")+content);p.style.whiteSpace="pre-wrap";log.append(p);};
+  assistantHistory.forEach(x=>add(x.role,x.content));
+  root.append(log,input,send);
+  send.onclick=async()=>{
+    const message=input.value.trim();if(!message)return;
+    if(dirty||saveInFlight){add("assistant","Дождись сохранения настроек.");return;}
+    send.disabled=true;input.value="";add("user",message);
+    const expected=revision;
+    try{
+      const result=await api("/api/assistant",{message,history:assistantHistory.slice(-8),revision:expected});
+      assistantHistory.push({role:"user",content:message},{role:"assistant",content:result.reply});
+      if(assistantHistory.length>40)assistantHistory.splice(0,assistantHistory.length-40);
+      add("assistant",result.reply);
+      if(result.changes.length){
+        const plan=node("div",{class:"group"}), apply=node("button",{type:"button"},"Применить"), cancel=node("button",{type:"button",class:"secondary"},"Отменить");
+        for(const c of result.changes)plan.append(node("p",{},c.path+": "+JSON.stringify(c.old)+" → "+JSON.stringify(c.value)));
+        plan.append(apply,cancel);log.append(plan);
+        cancel.onclick=()=>plan.remove();
+        apply.onclick=async()=>{
+          if(revision!==expected||dirty||saveInFlight){add("assistant","Настройки изменились. Запроси новый план.");return;}
+          apply.disabled=true;
+          try{
+            const next=structuredClone(config);
+            for(const c of result.changes){let target=next;const keys=c.path.split(".");for(const k of keys.slice(0,-1))target=target[k];target[keys.at(-1)]=c.value;}
+            await api("/api/config",{config:next,revision:expected});
+            plan.remove();assistantHistory.push({role:"assistant",content:"Изменения сохранены."});await loadConfig();
+          }catch(e){add("assistant",e.message);apply.disabled=false;}
+        };
+      }
+    }catch(e){add("assistant",e.message);}finally{send.disabled=false;}
+  };
+}
