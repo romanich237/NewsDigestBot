@@ -1390,7 +1390,7 @@ for (const button of document.querySelectorAll("[data-update-check]")) {
     try {
       const result = await api("/api/update/check", {});
       message(result.updateAvailable
-        ? "Доступно обновление (" + result.available.slice(0,8) + "). " + (config.updates?.enabled !== false && config.updates?.autoInstall !== false ? (result.installing ? "Установка запущена. Бот автоматически перезапустится после завершения." : "Автообновление установит его по расписанию.") : "Автоматическая установка отключена.")
+        ? "Доступно обновление (" + result.available.slice(0,8) + "). " + (config.updates?.enabled !== false && config.updates?.autoInstall !== false ? "Автообновление может установить его по расписанию. Ручная проверка установку не запускает." : "Автоматическая установка отключена.")
         : "Установлена актуальная версия.");
       await refresh();
     } catch (error) { message(error.message, true); }

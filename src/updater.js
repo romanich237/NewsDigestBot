@@ -139,7 +139,7 @@ async function waitForDrain(dir, id) {
 }
 async function check(root, settings, checkOnly = false) {
   const dir = path.join(root, '.updates'); fs.mkdirSync(dir, { recursive: true });
-  setWorkerState("checking");
+  if (!checkOnly) setWorkerState("checking");
   const url = `https://github.com/${settings.repository}.git`;
   const remote = (await run('git', ['ls-remote', url, `refs/heads/${settings.branch}`], root)).trim().split(/\s/)[0];
   if (!/^[a-f0-9]{40}$/.test(remote)) throw new Error('Ветка GitHub не найдена');
@@ -151,6 +151,7 @@ async function check(root, settings, checkOnly = false) {
   writeJson(path.join(dir, 'status.json'), status);
   const forceFile = path.join(dir, 'force.json');
   const forceInstall = fs.existsSync(forceFile);
+  if (checkOnly) return false;
   if (current === remote) {
     removeFile(forceFile);
     if (installed?.needsRestart && !checkOnly && process.env.NEWS_UPDATER_CAN_RESTART === '1') {
