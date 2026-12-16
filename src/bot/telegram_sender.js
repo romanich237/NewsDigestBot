@@ -315,7 +315,7 @@ class TelegramSender {
         return ctx.reply('Запрос входа в веб-панель. Сверь код с браузером: '+v.code+'\nПодтверждай только собственный вход.',Markup.inlineKeyboard([[Markup.button.callback('✅ Подтвердить','auth_yes_'+link),Markup.button.callback('❌ Отклонить','auth_no_'+link)]]));
       }
       return ctx.reply(
-        "🙂 Привет! Я NewsDigestBot.\n\nКоманды:\n/panel — панель управления кнопками\n/emoji — получить HTML премиум-эмодзи\n/preview — собрать и отправить дайджест в этот чат\n/digest — пересобрать дайджест\n/api — статистика API (только разрешённому пользователю).",
+        "👋 Добро пожаловать в NewsDigestBot!\n\nУправляй новостями, источниками и публикациями.\n\nДоступные команды:\n\n/panel — управление ботом\n/emoji — HTML премиум-эмодзи\n/preview — предпросмотр дайджеста\n/digest — пересборка дайджеста\n/api — статистика API",
         Markup.inlineKeyboard([
           [Markup.button.callback("🎛 Открыть панель", "panel")],
         ]),
