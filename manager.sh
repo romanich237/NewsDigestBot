@@ -7,7 +7,7 @@ APP_USER="newsbot"
 BACKUP_DIR="/var/backups/newsdigestbot"
 SELF_PATH="$(readlink -f "$0")"
 
-if [[ "$${EUID}" -ne 0 ]]; then
+if [[ "${EUID}" -ne 0 ]]; then
   exec sudo -E bash "$SELF_PATH" "$@"
 fi
 if [[ ! -d "$APP_DIR" || ! -f "$APP_DIR/src/main.js" ]]; then
@@ -46,7 +46,7 @@ check_updates(){
   if ! info="$(update_info 2>&1)"; then fail "$info"; return 1; fi
   IFS=$'\t' read -r current remote ver repo branch <<< "$info"
   echo "Репозиторий: $repo"; echo "Ветка:       $branch"; echo "Версия:      $ver"
-  echo "Установлено: $${current:0:8}"; echo "На GitHub:   $${remote:0:8}"
+  echo "Установлено: ${current:0:8}"; echo "На GitHub:   ${remote:0:8}"
   if [[ "$current" == "$remote" ]]; then ok "Обновлений нет."
   else warn "Доступно обновление."; fi
 }
@@ -59,7 +59,7 @@ install_update(){
   IFS=$'\t' read -r current remote ver repo branch <<< "$info"
   if [[ "$current" == "$remote" ]]; then ok "Установлена последняя версия."; return 0; fi
   old_pid="$(systemctl show -p MainPID --value "$SERVICE" 2>/dev/null || echo 0)"
-  warn "Найдено обновление $${remote:0:8}. Настройки, база данных, домен и SSL сохраняются."
+  warn "Найдено обновление ${remote:0:8}. Настройки, база данных, домен и SSL сохраняются."
   echo "Передаю задачу штатному обновлятору..."
   runuser -u "$APP_USER" -- node - "$APP_DIR" "$remote" <<'NODE'
 const path=require("path"),root=process.argv[2],revision=process.argv[3];
@@ -76,10 +76,10 @@ NODE
     error="$(node -e 'try{process.stdout.write(require(process.argv[1]).error||"")}catch{}' "$APP_DIR/.updates/worker-state.json" 2>/dev/null || true)"
     if [[ "$installed" == "$remote" && "$new_pid" != "$old_pid" && "$new_pid" != "0" ]] && active; then
       ok "Обновление установлено, сервис снова работает."
-      echo "Версия: $(version)"; echo "Коммит: $${remote:0:8}"; return 0
+      echo "Версия: $(version)"; echo "Коммит: ${remote:0:8}"; return 0
     fi
     if [[ -n "$error" && "$state" == "idle" ]]; then fail "Обновление не выполнено: $error"; journalctl -u "$SERVICE" -n 60 --no-pager; return 1; fi
-    if (( i % 10 == 0 )); then printf "\rСостояние: %-12s ожидание: %3d сек." "$${state:-ожидание}" "$i"; fi
+    if (( i % 10 == 0 )); then printf "\rСостояние: %-12s ожидание: %3d сек." "${state:-ожидание}" "$i"; fi
     sleep 1
   done
   echo; fail "Истекло время ожидания. Проверь журнал: journalctl -u $SERVICE -n 100"
@@ -136,8 +136,8 @@ create_backup(){
   [[ -f "$APP_DIR/config.json" ]] && files+=("config.json")
   [[ -d "$APP_DIR/data" ]] && files+=("data")
   while IFS= read -r -d '' file; do files+=("$file"); done < <(find "$APP_DIR" -maxdepth 3 -type f \( -name '*.db' -o -name '*.sqlite' -o -name '*.sqlite3' \) -not -path "$APP_DIR/node_modules/*" -not -path "$APP_DIR/.updates/*" -printf '%P\0')
-  if (("$${#files[@]}"==0)); then warn "Нет файлов для резервирования."; return 1; fi
-  tar -czf "$archive" -C "$APP_DIR" "$${files[@]}"; chmod 600 "$archive"
+  if (("${#files[@]}"==0)); then warn "Нет файлов для резервирования."; return 1; fi
+  tar -czf "$archive" -C "$APP_DIR" "${files[@]}"; chmod 600 "$archive"
   ok "Резервная копия: $archive"
 }
 rollback_update(){
@@ -177,7 +177,7 @@ draw_menu(){
   line
 }
 
-if [[ "$${1:-}" == "--install-command" ]]; then install_shortcut; exit $?; fi
+if [[ "${1:-}" == "--install-command" ]]; then install_shortcut; exit $?; fi
 while true; do
   draw_menu
   read -r -p "Выбери действие: " choice; echo
