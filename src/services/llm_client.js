@@ -44,6 +44,15 @@ class LlmClient {
     return value;
   }
   async chatWith(cfg, messages) {
+    const models = [...new Set([cfg.model, ...(Array.isArray(cfg.models) ? cfg.models : [])].filter(Boolean))];
+    let last;
+    for (const model of models) {
+      try { return await this.chatModel({...cfg, model}, messages); }
+      catch (error) { last = error; }
+    }
+    throw last || new Error("Не задана модель");
+  }
+  async chatModel(cfg, messages) {
     if (!cfg.enabled) throw new Error("ИИ отключён");
     if (!cfg.api_key || /^YOUR_/.test(cfg.api_key)) throw new Error("Не задан API-ключ");
     if (!cfg.model || /^YOUR_/.test(cfg.model)) throw new Error("Не задана модель");

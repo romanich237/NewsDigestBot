@@ -8,7 +8,7 @@ const {
   merge,
   validate,
 } = require("../services/configuration");
-const { testLlm, testTelegram } = require("./connection_tests");
+const { testLlm, testTelegram, listModels } = require("./connection_tests");
 const { check } = require("../updater");
 const { updateSettings, readJson } = require("../services/auto_updater");
 const {
@@ -242,6 +242,12 @@ function createWebServer(context) {
         const data = await body(req, 16 * 1024);
         const next = preserveSecrets(config, data.config || {});
         return send(200, await testTelegram(next.telegram?.bot_token));
+      }
+      if (url.pathname === "/api/test/models" && req.method === "POST") {
+        rateLimitTest(tests, token);
+        const data = await body(req);
+        const next = merge(config, preserveSecrets(config, data.config || {}));
+        return send(200, await listModels(next, data.provider || next.ai.provider));
       }
       if (url.pathname === "/api/test/llm" && req.method === "POST") {
         rateLimitTest(tests, token);

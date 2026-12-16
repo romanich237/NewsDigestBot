@@ -334,6 +334,7 @@ function validate(config, ready = false) {
   for (const key of ["custom", "openai", "gemini", "backup_ai"]) {
     const cfg = config[key];
     if (!cfg) continue;
+    if (cfg.models !== undefined) fail(Array.isArray(cfg.models) && cfg.models.length <= 100 && cfg.models.every(m=>typeof m==="string" && m.trim()===m && m.length>0 && m.length<=256 && !/[\r\n]/.test(m)), key+": некорректный список моделей (до 100)");
     if (key === "backup_ai") {
       fail(typeof cfg.enabled === "boolean", "Резервная модель: выбери да или нет");
       if (!cfg.enabled) continue;

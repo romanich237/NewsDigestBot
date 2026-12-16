@@ -40,4 +40,22 @@ async function testLlm(config, selected = "custom") {
   return { ok: true, provider: selected, model: llm.model };
 }
 
-module.exports = { testLlm, testTelegram };
+async function listModels(config, provider) {
+  const cfg = resolveLlm(config, provider);
+  if (!cfg.api_key || /^YOUR_/.test(cfg.api_key)) throw new Error("Укажи API-ключ");
+  const url = new URL(require("../services/llm_config").completionUrl(cfg.base_url));
+  url.pathname = url.pathname.replace(/\/chat\/completions$/, "/models");
+  let data;
+  try {
+    data = (await axios.get(url.toString(), {
+      timeout: 15000, maxRedirects: 0, maxContentLength: 4194304,
+      headers: { Authorization: "Bearer " + cfg.api_key }
+    })).data;
+  } catch (error) {
+    throw new Error("Не удалось получить модели: " + (error.response?.status ? "HTTP " + error.response.status : "сеть или таймаут"));
+  }
+  if (!Array.isArray(data?.data)) throw new Error("API не поддерживает стандартный список моделей");
+  const models = [...new Set(data.data.map(m=>m?.id).filter(m=>typeof m==="string" && m.length>0 && m.length<=256 && !/[\r\n]/.test(m)))].sort();
+  return { models };
+}
+module.exports = { testLlm, testTelegram, listModels };

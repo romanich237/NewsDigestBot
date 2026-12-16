@@ -921,6 +921,49 @@ function renderField(key, value, parts, parent) {
     sync();
     control.append(presets,input);
   } else control.append(input);
+  if (key === "model" && ["custom","openai","gemini","backup_ai"].includes(parts[0])) {
+    const provider = parts[0];
+    const extra = node("textarea", {placeholder:"Дополнительные модели — по одной на строку"});
+    extra.value = (config[provider].models || []).filter(m => m !== input.value).join("\n");
+    extra.oninput = () => setValue([provider,"models"], [...new Set(extra.value.split(/\n/).map(m=>m.trim()).filter(Boolean))]);
+    const load = node("button",{type:"button",class:"secondary"},"Получить список моделей");
+    const results = node("div");
+    load.onclick = async () => {
+      load.disabled = true;
+      results.textContent = "Загрузка…";
+      try {
+        const data = await api("/api/test/models",{config,provider});
+        const search = node("input",{type:"search",placeholder:"Поиск модели"});
+        const list = node("div");
+        list.style.maxHeight = "280px";
+        list.style.overflowY = "auto";
+        const selected = new Set([input.value,...extra.value.split(/\n/)].filter(Boolean));
+        const render = () => {
+          list.replaceChildren();
+          for (const model of data.models.filter(m=>m.toLowerCase().includes(search.value.toLowerCase()))) {
+            const label = node("label",{class:"check-option"});
+            const check = node("input",{type:"checkbox"});
+            check.checked = selected.has(model);
+            check.onchange = () => {
+              if(check.checked) selected.add(model); else selected.delete(model);
+              const values = [...selected];
+              input.value = selected.has(input.value) ? input.value : (values[0] || "");
+              input.dispatchEvent(new Event("input"));
+              extra.value = values.filter(m=>m!==input.value).join("\n");
+              extra.oninput();
+            };
+            label.append(check,document.createTextNode(model));
+            list.append(label);
+          }
+        };
+        search.oninput = render;
+        results.replaceChildren(node("p",{},"Доступно моделей: "+data.models.length),search,list);
+        render();
+      } catch(error) { results.textContent = error.message; }
+      finally { load.disabled = false; }
+    };
+    control.append(node("p",{class:"help"},"Основная модель указана выше. Дополнительные используются по порядку при ошибке."),extra,load,results);
+  }
   if (full === "telegram.bot_token") {
     const state = node(
       "span",
