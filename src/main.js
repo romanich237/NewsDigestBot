@@ -2,7 +2,7 @@ const path = require("path");
 const fs = require("fs");
 const ROOT = path.resolve(__dirname, "..");
 fs.mkdirSync(path.join(ROOT, "logs"), { recursive: true });
-const { AutoUpdater, recoverUpdate } = require("./services/auto_updater");
+const { AutoUpdater, recoverUpdate, readJson, writeJson } = require("./services/auto_updater");
 recoverUpdate(ROOT);
 const cron = require("node-cron");
 const { jaccard } = require("./utils");
@@ -96,6 +96,46 @@ async function main() {
       ? buildApiReport(config, tracker)
       : "Статистика станет доступна после настройки бота.";
   }
+  const pendingRestartFile=path.join(ROOT,".updates","pending-restart.json");
+  let restartTimer=null,restartWatch=null;
+  let restartNotice=readJson(pendingRestartFile);
+  function pendingRestart(){return readJson(pendingRestartFile);}
+  function savePendingRestart(record){writeJson(pendingRestartFile,record);}
+  function removePendingRestart(){try{fs.unlinkSync(pendingRestartFile);}catch(error){if(error.code!=="ENOENT")throw error;}}
+  function updateInProgress(){
+    return paused||fs.existsSync(path.join(ROOT,".updates","control.json"))||fs.existsSync(path.join(ROOT,".updates","transaction.json"));
+  }
+  async function maybeRunPendingRestart(notify=true){
+    const request=pendingRestart();
+    if(!request||request.phase!=="queued"||restarting||shutting)return;
+    if(activeRuns||applying||telegram?.hasPendingPreviews?.())return;
+    if(updateInProgress()){
+      request.phase="update";request.updatedAt=new Date().toISOString();savePendingRestart(request);return;
+    }
+    if(!process.env.INVOCATION_ID&&process.env.pm_id===undefined)return;
+    restarting=true;
+    clearSchedule();
+    updater?.stop();
+    request.phase="restarting";request.updatedAt=new Date().toISOString();savePendingRestart(request);
+    if(notify&&request.chatId&&telegram?.bot?.telegram){
+      await telegram.bot.telegram.sendMessage(request.chatId,"✅ Публикация завершена. Сохранённый запрос на перезапуск выполняется.").catch(()=>{});
+    }
+    restartTimer=setTimeout(()=>process.kill(process.pid,"SIGTERM"),1800);
+  }
+  async function finishRestartNotice(activeBot){
+    if(telegram!==activeBot||!ready)return;
+    const request=pendingRestart();
+    if(!request||!["restarting","update"].includes(request.phase))return;
+    const message=request.phase==="update"
+      ?"✅ Обновление завершено. NewsDigestBot снова в сети."
+      :"✅ NewsDigestBot успешно перезапущен.";
+    if(!request.chatId){removePendingRestart();restartNotice=null;return;}
+    try{
+      await activeBot.bot.telegram.sendMessage(request.chatId,message);
+      if(pendingRestart()?.id===request.id)removePendingRestart();
+      restartNotice=null;
+    }catch(error){console.warn("[RESTART NOTICE]",error.response?.error_code||error.message);}
+  }
   function status() {
     return {
       ready,
@@ -137,6 +177,7 @@ async function main() {
       return sent;
     } finally {
       activeRuns--;
+      await maybeRunPendingRestart();
     }
   }
   function manualChannels() {
@@ -168,7 +209,7 @@ async function main() {
       if(!entry)throw new Error("Не удалось подготовить полноценную новость в заданном лимите символов.");
       db.rememberPreview(entry.item);
       return entry;
-    } finally { manualBusy=false; activeRuns--; }
+    } finally { manualBusy=false; activeRuns--; await maybeRunPendingRestart(); }
   }
   async function publishPreview(entry) {
     if (!ready || paused || applying || shutting || restarting)
@@ -195,7 +236,7 @@ async function main() {
       if (sent) db.addPublished([{title:entry.item.title,url:entry.item.url,published_at:new Date().toISOString()}]);
       if (!sent) throw new Error("Не удалось опубликовать новость ни в одном канале. Проверь права бота.");
       return {sent, failed:failures.length};
-    } finally { manualBusy=false; activeRuns--; }
+    } finally { manualBusy=false; activeRuns--; await maybeRunPendingRestart(); }
   }
   async function runScheduled() {
     if(quietNow(config.schedule,Date.now()))return;
@@ -260,14 +301,17 @@ async function main() {
           finally {checkingUpdate=false;}
         },
         install:()=>!restarting&&!applying&&!shutting&&!!updater?.requestNow(),
-        reserveRestart:()=>{
+        requestRestart:async({chatId,userId})=>{
           if(!process.env.INVOCATION_ID&&process.env.pm_id===undefined)throw new Error("Перезапуск доступен только под systemd или PM2.");
-          if(activeRuns||paused||applying||shutting||restarting||fs.existsSync(path.join(ROOT,".updates/control.json"))||fs.existsSync(path.join(ROOT,".updates/transaction.json")))throw new Error("Дождись завершения публикации или обновления.");
-          restarting=true;
-          clearSchedule();
-          updater?.stop();
-          return ()=>setTimeout(()=>process.kill(process.pid,"SIGTERM"),250);
-        }
+          if(restarting)return {status:"restarting"};
+          const existing=pendingRestart();
+          if(existing)return {status:existing.phase==="update"?"update":existing.phase==="restarting"?"restarting":"queued"};
+          const phase=updateInProgress()?"update":"queued";
+          savePendingRestart({id:require("crypto").randomBytes(8).toString("hex"),phase,chatId:String(chatId),userId:String(userId),requestedAt:new Date().toISOString()});
+          if(phase==="queued")await maybeRunPendingRestart(false);
+          return {status:phase==="update"?"update":restarting?"restarting":"queued"};
+        },
+        onIdle:()=>maybeRunPendingRestart(true)
       };
       telegram.twoFactor = twoFactor;
       telegram.setConfigSaver(() => {
@@ -289,7 +333,7 @@ async function main() {
         ready = online;
         lastError = reason;
         clearSchedule();
-        if (online) { console.log("[TELEGRAM] Подключение восстановлено"); scheduleNext(); }
+        if (online) { console.log("[TELEGRAM] Подключение восстановлено"); scheduleNext(); void finishRestartNotice(activeBot); void maybeRunPendingRestart(); }
       }).catch((error) => {
         if (telegram === activeBot) {
           lastError = error.message;
@@ -332,6 +376,7 @@ async function main() {
       return status();
     } finally {
       applying = false;
+      await maybeRunPendingRestart();
     }
   }
   let web;
@@ -387,10 +432,20 @@ async function main() {
     restart: () => process.kill(process.pid, "SIGTERM"),
   });
   updater.start();
+  restartWatch=setInterval(()=>{
+    const request=pendingRestart();
+    if(!request)return;
+    if(request.phase==="update"&&!(restartNotice?.id===request.id)&&!updateInProgress()){
+      request.phase="queued";savePendingRestart(request);
+    }
+    void maybeRunPendingRestart(true);
+  },1000);
+  restartWatch.unref();
   async function shutdown() {
     if (shutting) return;
     shutting = true;
     updater?.stop();
+    clearInterval(restartWatch);
     await stopBot();
     web?.close();
     clearInterval(maintenance);

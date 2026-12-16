@@ -211,11 +211,15 @@ class TelegramSender {
   sendUi(chatId,text,options) {
     return sendWithEmoji((message,extra)=>this.bot.telegram.sendMessage(chatId,message,extra),text,options);
   }
+  hasPendingPreviews() {
+    for(const [id,item] of this.manualPreviews){if(item.expires<Date.now()&&!item.busy)this.manualPreviews.delete(id);}
+    return [...this.manualPreviews.values()].some(item=>!item.busy&&item.expires>Date.now());
+  }
   async askRestart(ctx) {
     if(!this.isOperator(ctx))return ctx.reply("Нет доступа.");
     const id=require("crypto").randomBytes(8).toString("hex");
     this.restartConfirmation={id,user:String(ctx.from.id),expires:Date.now()+60000};
-    return ctx.reply("Перезапустить сервис? Ожидающие подтверждения публикаций будут сброшены.",Markup.inlineKeyboard([
+    return ctx.reply("Перезапустить сервис? Текущая публикация не будет прервана. Если идёт обновление, будет использован его штатный перезапуск.",Markup.inlineKeyboard([
       [Markup.button.callback("✅ Перезапустить","service_restart_yes_"+id)],
       [Markup.button.callback("❌ Отмена","service_restart_no")]
     ]));
@@ -327,8 +331,13 @@ class TelegramSender {
       this.restartConfirmation=null;
       await ctx.answerCbQuery();
       try {
-        const restart=this.service.reserveRestart();
-        try {await ctx.editMessageText("🔄 Сервис перезапускается…");} finally {restart();}
+        const result=await this.service.requestRestart({chatId:ctx.chat.id,userId:ctx.from.id});
+        const messages={
+          restarting:"🔄 Запрос принят. Сервис перезапускается. После запуска бот сообщит, что снова в сети.",
+          queued:"🕒 Запрос сохранён. Текущая публикация завершится, после чего бот уведомит тебя и перезапустится автоматически.",
+          update:"📦 Запрос сохранён. Сейчас выполняется обновление — оно само перезапустит бот. После запуска придёт уведомление."
+        };
+        await ctx.editMessageText(messages[result.status]||messages.queued).catch(()=>ctx.reply(messages[result.status]||messages.queued));
       } catch(error) {await ctx.reply("⚠️ "+error.message);}
     });
     this.bot.action("service_restart_no",async ctx=>{
@@ -396,6 +405,7 @@ class TelegramSender {
         this.manualPreviews.delete(id);
         await ctx.answerCbQuery("Отменено");
         await ctx.editMessageText("❌ Новость отклонена. В следующих выпусках она не появится.").catch(()=>{});
+        await this.service?.onIdle?.();
         return;
       }
       preview.busy = true;
@@ -404,6 +414,7 @@ class TelegramSender {
         const result = await this.onPublishPreview(preview.entry);
         this.manualPreviews.delete(id);
         await ctx.editMessageText("✅ Новость опубликована. Каналов: " + result.sent + (result.failed ? ". Не удалось отправить: " + result.failed : "")).catch(()=>{});
+        await this.service?.onIdle?.();
       } catch (error) {
         preview.busy = false;
         await ctx.reply(error.message);
