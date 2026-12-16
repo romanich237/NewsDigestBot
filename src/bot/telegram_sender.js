@@ -308,6 +308,9 @@ class TelegramSender {
     });
     this.bot.start(async (ctx) => {
       const payload=ctx.startPayload || '';
+      if (ctx.chat?.type === 'private' && ctx.message?.message_id) {
+        await ctx.deleteMessage().catch(() => {});
+      }
       if(payload.startsWith('auth_')) {
         if(ctx.chat.type!=='private'||!/^auth_[A-Za-z0-9_-]{32}$/.test(payload)) return ctx.reply('Недопустимый запрос.');
         const link=payload.slice(5), v=this.twoFactor?.inspect(link,ctx.from.id);
