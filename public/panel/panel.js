@@ -1070,6 +1070,7 @@ function setSetupMode(required) {
 function show(name) {
   if (setupRequired && !setupSteps.includes(name)) name = "telegram";
   current = name;
+  document.body.classList.toggle("assistant-page",name==="assistant");
   if (["images","updates","monitoring","web","publication"].includes(name)) { $("navigation").classList.add("expanded"); $("navMore").textContent="Меньше настроек"; $("navMore").setAttribute("aria-expanded","true"); }
   const step = setupSteps.indexOf(name);
   if (setupRequired) {
@@ -1497,22 +1498,27 @@ setInterval(() => {
 }, 15000);
 
 function renderAssistant(){
-  const root=$("fields"), log=node("div",{class:"group"}), input=node("textarea",{placeholder:"Что изменить в настройках?",rows:3,maxlength:3000}), send=node("button",{type:"button"},"Отправить");
-  const add=(role,content)=>{const p=node("p",{},(role==="user"?"Вы: ":"Ассистент: ")+content);p.style.whiteSpace="pre-wrap";log.append(p);};
+  const root=$("fields"), log=node("div",{class:"assistant-log",role:"log","aria-live":"polite"}), input=node("textarea",{placeholder:"Напишите сообщение…",rows:2,maxlength:3000,"aria-label":"Сообщение"}), send=node("button",{type:"button",class:"assistant-send"},"Отправить");
+  const composer=node("div",{class:"assistant-composer"}), chat=node("div",{class:"assistant-chat"});
+  const empty=node("div",{class:"assistant-empty"},"Чем могу помочь? Например, попросите изменить расписание или добавить источник новостей.");
+  const add=(role,content)=>{empty.remove();const p=node("div",{class:"assistant-bubble "+(role==="user"?"assistant-user":"assistant-answer")},content);log.append(p);log.scrollTop=log.scrollHeight;};
   assistantHistory.forEach(x=>add(x.role,x.content));
-  root.append(log,input,send);
+  if(!assistantHistory.length)log.append(empty);
+  composer.append(input,send);chat.append(log,composer);root.append(chat);
+  input.addEventListener("keydown",event=>{if(event.key==="Enter"&&!event.shiftKey&&!event.isComposing){event.preventDefault();if(!send.disabled)send.click();}});
   send.onclick=async()=>{
     const message=input.value.trim();if(!message)return;
     if(dirty||saveInFlight){add("assistant","Дождись сохранения настроек.");return;}
-    send.disabled=true;input.value="";add("user",message);
+    send.disabled=true;send.textContent="Ожидание…";input.value="";add("user",message);
+    const waiting=node("div",{class:"assistant-waiting",role:"status"},"Ассистент готовит ответ…");log.append(waiting);log.scrollTop=log.scrollHeight;
     const expected=revision;
     try{
       const result=await api("/api/assistant",{message,history:assistantHistory.slice(-8),revision:expected});
       assistantHistory.push({role:"user",content:message},{role:"assistant",content:result.reply});
       if(assistantHistory.length>40)assistantHistory.splice(0,assistantHistory.length-40);
-      add("assistant",result.reply);
+      waiting.remove();add("assistant",result.reply);
       if(result.changes.length){
-        const plan=node("div",{class:"group"}), apply=node("button",{type:"button"},"Применить"), cancel=node("button",{type:"button",class:"secondary"},"Отменить");
+        const plan=node("div",{class:"assistant-plan"}), apply=node("button",{type:"button"},"Применить"), cancel=node("button",{type:"button",class:"secondary"},"Отменить");
         for(const c of result.changes)plan.append(node("p",{},c.path+": "+JSON.stringify(c.old)+" → "+JSON.stringify(c.value)));
         plan.append(apply,cancel);log.append(plan);
         cancel.onclick=()=>plan.remove();
@@ -1527,6 +1533,6 @@ function renderAssistant(){
           }catch(e){add("assistant",e.message);apply.disabled=false;}
         };
       }
-    }catch(e){add("assistant",e.message);}finally{send.disabled=false;}
+    }catch(e){add("assistant",e.message);}finally{waiting.remove();send.disabled=false;send.textContent="Отправить";}
   };
 }
