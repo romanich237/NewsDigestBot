@@ -228,3 +228,5 @@ body.assistant-page .assistant-composer { margin-top:auto; position:sticky; bott
   body.assistant-page .assistant-chat { min-height:max(220px,calc(100dvh - 350px)); }
   body.assistant-page .assistant-composer { padding-bottom:max(12px,env(safe-area-inset-bottom,0px)); }
 }
+
+.assistant-metrics { font-size:12px; opacity:.7; margin-top:8px; line-height:1.4; }

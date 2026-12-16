@@ -18,23 +18,33 @@ class LlmClient {
     this.tail = task.catch(() => {});
     return task;
   }
-  async cachedChat(messages) {
+  chatDetailed(messages) {
+    const started=Date.now();
+    const task=this.tail.then(async()=>{
+      const metrics={input:0,output:0,total:0,known:true,cached:false,model:null};
+      const value=await this.cachedChat(messages,metrics);
+      return {value,metrics:{...metrics,durationMs:Date.now()-started}};
+    });
+    this.tail=task.catch(()=>{});
+    return task;
+  }
+  async cachedChat(messages, metrics) {
     const key = createHash("sha256").update(JSON.stringify(messages)).digest("hex");
     const hit = this.cache.get(key);
-    if (hit && hit.expires > Date.now()) return hit.value;
+    if (hit && hit.expires > Date.now()) { if(metrics)metrics.cached=true; return hit.value; }
     let value;
     if (this.cfg.backup?.enabled && Date.now() < this.retryAt) {
-      value = await this.chatWith(this.cfg.backup, messages);
+      value = await this.chatWith(this.cfg.backup, messages, metrics);
     } else {
       try {
-        value = await this.chatWith(this.cfg, messages);
+        value = await this.chatWith(this.cfg, messages, metrics);
         this.failures = 0;
         this.retryAt = 0;
       } catch (error) {
         if (!this.cfg.backup?.enabled) throw error;
         if (++this.failures >= 3) this.retryAt = Date.now() + 300000;
         console.warn("[LLM] Переключение на резервную модель");
-        value = await this.chatWith(this.cfg.backup, messages);
+        value = await this.chatWith(this.cfg.backup, messages, metrics);
       }
     }
     if (Buffer.byteLength(value) <= 32768) {
@@ -44,7 +54,7 @@ class LlmClient {
     }
     return value;
   }
-  async chatWith(cfg, messages) {
+  async chatWith(cfg, messages, metrics) {
     const models = [...new Set([cfg.model, ...(Array.isArray(cfg.models) ? cfg.models : [])].filter(Boolean))];
     const key = model => JSON.stringify([cfg.provider,cfg.base_url,model]);
     const state = model => this.health.get(key(model)) || this.tracker?.db?.modelHealth(key(model)) || {success:0, failure:0, latency:0, streak:0, until:0};
@@ -55,7 +65,7 @@ class LlmClient {
       const previous = state(model), start = Date.now();
       let next;
       try {
-        const result = await this.chatModel({...cfg, model}, messages);
+        const result = await this.chatModel({...cfg, model}, messages, metrics);
         const elapsed = Date.now()-start;
         next = {...previous,success:previous.success+1,latency:previous.latency?Math.round(previous.latency*.75+elapsed*.25):elapsed,streak:0,until:0};
         return result;
@@ -73,7 +83,7 @@ class LlmClient {
     }
     throw last || new Error("Нет доступных моделей: проверь настройки или дождись окончания паузы");
   }
-  async chatModel(cfg, messages) {
+  async chatModel(cfg, messages, metrics) {
     if (!cfg.enabled) throw new Error("ИИ отключён");
     if (!cfg.api_key || /^YOUR_/.test(cfg.api_key)) throw new Error("Не задан API-ключ");
     if (!cfg.model || /^YOUR_/.test(cfg.model)) throw new Error("Не задана модель");
@@ -94,6 +104,14 @@ class LlmClient {
       throw new Error("API: " + (error.response?.status ? "HTTP " + error.response.status : "сеть или таймаут") + ". Проверь ключ, модель, баланс и квоту.");
     }
     this.tracker?.trackLlm(cfg.provider || "custom", cfg.model, "generate", data.usage || { prompt_tokens: Buffer.byteLength(JSON.stringify(messages), 'utf8') + 256, completion_tokens: body[parameter] });
+    if(metrics){
+      metrics.model=cfg.model;
+      const u=data.usage;
+      if(u && Number.isFinite(u.prompt_tokens) && Number.isFinite(u.completion_tokens)){
+        metrics.input+=u.prompt_tokens;metrics.output+=u.completion_tokens;
+        metrics.total+=Number.isFinite(u.total_tokens)?u.total_tokens:u.prompt_tokens+u.completion_tokens;
+      }else metrics.known=false;
+    }
     const choice = data.choices?.[0];
     if (choice?.finish_reason && choice.finish_reason !== "stop") throw new Error("Ответ не завершён; увеличь max_output_tokens");
     const result = choice?.message?.content;
