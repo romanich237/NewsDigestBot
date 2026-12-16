@@ -218,3 +218,13 @@ body.assistant-page #fields { display:block; }
 .assistant-plan { border:1px solid color-mix(in srgb,currentColor 25%,transparent); border-radius:14px; padding:12px; overflow-wrap:anywhere; }
 .assistant-plan button { margin:6px 6px 0 0; }
 @media(max-width:640px) { .assistant-log { min-height:180px; max-height:42dvh; } .assistant-composer { flex-direction:column; align-items:stretch; } .assistant-send { width:100%; } .assistant-bubble { max-width:94%; } }
+
+/* Keep the chat composer at the bottom of the available viewport. */
+body.assistant-page #editor { padding-bottom:0; }
+body.assistant-page .assistant-chat { min-height: max(280px, calc(100dvh - 300px)); }
+body.assistant-page .assistant-log { flex:1 1 auto; max-height:none; min-height:100px; }
+body.assistant-page .assistant-composer { margin-top:auto; position:sticky; bottom:0; z-index:2; }
+@media(max-width:640px) {
+  body.assistant-page .assistant-chat { min-height:max(220px,calc(100dvh - 350px)); }
+  body.assistant-page .assistant-composer { padding-bottom:max(12px,env(safe-area-inset-bottom,0px)); }
+}
