@@ -213,7 +213,7 @@ class TelegramSender {
     ]);
   }
   async sendPanel(chatId) {
-    const text = "<b>📰 NewsDigestBot</b>\n\nУправление публикациями";
+    const text = "<b>📰 Новостной Джайдест</b>\n\nУправление публикациями";
     const options = {parse_mode:"HTML", ...this.menuKb()};
     return this.sendUi(chatId,text,options);
   }
@@ -317,7 +317,7 @@ class TelegramSender {
         return ctx.reply('Запрос входа в веб-панель. Сверь код с браузером: '+v.code+'\nПодтверждай только собственный вход.',Markup.inlineKeyboard([[Markup.button.callback('✅ Подтвердить','auth_yes_'+link),Markup.button.callback('❌ Отклонить','auth_no_'+link)]]));
       }
       return ctx.reply(
-        "👋 Добро пожаловать в NewsDigestBot!\n\nУправляй новостями, источниками и публикациями.\n\nДоступные команды:\n\n/panel — управление ботом\n/emoji — HTML премиум-эмодзи\n/preview — предпросмотр дайджеста\n/digest — пересборка дайджеста\n/api — статистика API",
+        "👋 Добро пожаловать в Новостной Джайдест!\n\nУправляй новостями, источниками и публикациями.\n\nДоступные команды:\n\n/panel — управление ботом\n/emoji — HTML премиум-эмодзи\n/preview — предпросмотр дайджеста\n/digest — пересборка дайджеста\n/api — статистика API",
         Markup.inlineKeyboard([
           [Markup.button.callback("🎛 Открыть панель", "panel")],
         ]),
@@ -401,7 +401,7 @@ class TelegramSender {
     });
     this.bot.action("panel", async (ctx) => {
       await ctx.answerCbQuery();
-      const text = "<b>📰 Панель управления NewsDigestBot</b>\n\nВыберите действие:";
+      const text = "<b>📰 Панель управления Новостной Джайдест</b>\n\nВыберите действие:";
       const options = {parse_mode:"HTML", ...this.menuKb()};
       await ctx.editMessageText(text,options).catch(()=>{});
     });
