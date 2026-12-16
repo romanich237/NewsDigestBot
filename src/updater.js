@@ -96,7 +96,7 @@ async function installFiles(root, dir, prepared, revision, previousFiles, oldHea
   const { stage, entries, mirror } = prepared;
   const files = entries.map(e => e.file);
   const affected = [...new Set([...previousFiles, ...files])];
-  const backup = path.join(dir, 'backup'); fs.rmSync(backup, { recursive: true, force: true }); fs.mkdirSync(backup);
+  const backup = path.join(dir, 'backup'); removeFile(path.join(dir, 'rollback.json')); fs.rmSync(backup, { recursive: true, force: true }); fs.mkdirSync(backup);
   const existed = [];
   for (const file of affected) {
     const src = safePath(root, file);
@@ -119,6 +119,8 @@ async function installFiles(root, dir, prepared, revision, previousFiles, oldHea
       await run('git', ['reset', '--mixed', revision], root);
     }
     writeJson(path.join(dir, 'installed.json'), { revision, version: readJson(path.join(root, 'package.json'))?.version, installedAt: new Date().toISOString(), needsRestart: true, files, hashes: Object.fromEntries(files.map(file => [file, crypto.createHash('sha256').update(fs.readFileSync(safePath(root, file))).digest('hex')])) });
+    const journal = readJson(path.join(dir, 'transaction.json'));
+    if (journal) writeJson(path.join(dir, 'rollback.json'), { ...journal, revision, createdAt: new Date().toISOString() });
     removeFile(path.join(dir, 'transaction.json'));
   } catch (error) {
     recoverUpdate(root);
@@ -147,7 +149,10 @@ async function check(root, settings, checkOnly = false) {
   const current = oldHead || installed?.revision;
   const status = { checkedAt: new Date().toISOString(), installed: current || null, available: remote, updateAvailable: current !== remote };
   writeJson(path.join(dir, 'status.json'), status);
+  const forceFile = path.join(dir, 'force.json');
+  const forceInstall = fs.existsSync(forceFile);
   if (current === remote) {
+    removeFile(forceFile);
     if (installed?.needsRestart && !checkOnly && process.env.NEWS_UPDATER_CAN_RESTART === '1') {
       setWorkerState("draining");
       const id = `${Date.now()}-${remote}`;
@@ -160,7 +165,7 @@ async function check(root, settings, checkOnly = false) {
     return false;
   }
   console.log(`[UPDATE] Доступен коммит ${remote.slice(0, 8)}`);
-  if (checkOnly || !settings.autoInstall || process.env.NEWS_UPDATER_CAN_RESTART !== '1') { setWorkerState("idle"); return false; }
+  if (checkOnly || (!settings.autoInstall && !forceInstall) || process.env.NEWS_UPDATER_CAN_RESTART !== '1') { setWorkerState("idle"); return false; }
   if (git) {
     const branch = (await run('git', ['branch', '--show-current'], root)).trim();
     if (branch !== settings.branch) throw new Error('Текущая Git-ветка не совпадает с updates.branch');
@@ -187,6 +192,7 @@ async function check(root, settings, checkOnly = false) {
     await installFiles(root, dir, prepared, remote, previousFiles, oldHead);
     writeJson(path.join(dir, 'status.json'), { ...status, installed: remote, updateAvailable: false, installedAt: new Date().toISOString() });
     writeJson(path.join(dir, 'control.json'), { phase: 'restart', id, revision: remote });
+    removeFile(forceFile);
     setWorkerState("restarting",{revision:remote});
     console.log(`[UPDATE] Установлен ${remote.slice(0, 8)}. Перезапуск бота.`);
     return true;
@@ -220,10 +226,11 @@ async function main() {
     recoverUpdate(ROOT);
     do {
       const settings = updateSettings(require('./services/env_config').readConfig(path.join(ROOT, '.env')));
-      if (!settings.enabled) return;
+      if (!settings.enabled && !fs.existsSync(path.join(dir, 'force.json'))) return;
       try { if (await check(ROOT, settings, process.argv.includes('--check'))) return; }
       catch (error) {
         setWorkerState("idle",{error:error.message});
+        removeFile(path.join(dir, 'force.json'));
         console.error('[UPDATE]', error.message);
         const status = readJson(path.join(dir, 'status.json'), {});
         writeJson(path.join(dir, 'status.json'), { ...status, error: error.message, errorAt: new Date().toISOString() });

@@ -59,7 +59,6 @@ class AutoUpdater {
     this.dir = path.join(root, '.updates'); this.stopped = false; this.child = null;
   }
   start() {
-    if (!this.settings.enabled) return;
     fs.mkdirSync(this.dir, { recursive: true });
     const control = path.join(this.dir, 'control.json');
     writeJson(path.join(this.dir, "worker-state.json"), {phase:"idle",updatedAt:new Date().toISOString()});
@@ -68,6 +67,7 @@ class AutoUpdater {
     const state = readJson(stateFile);
     if (state?.needsRestart) writeJson(stateFile, { ...state, needsRestart: false });
     this.timer = setInterval(() => this.poll(), 500);
+    if (!this.settings.enabled) return;
     // Let systemd finish its startup checks before allowing updates.
     this.retry = setTimeout(() => this.launch(), this.settings.intervalSeconds * 1000);
   }
@@ -94,6 +94,8 @@ class AutoUpdater {
     });
   }
   poll() {
+    // The console manager can request a one-time update even when automatic updates are disabled.
+    if (fs.existsSync(path.join(this.dir, 'force.json')) && !this.child) this.launch();
     const state = readJson(path.join(this.dir, 'control.json'));
     this.handlers.pause?.(!!state);
     if (!state) return;

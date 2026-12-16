@@ -282,3 +282,14 @@ Telegram — `TELEGRAM__MAX_POST_CHARS` (100–4096), ВКонтакте — `PU
 ### Hacker News и Currents API
 
 `NEWS_SOURCES__HACKER_NEWS__ENABLED` включает Hacker News, ключ не нужен. `NEWS_SOURCES__CURRENTS__ENABLED` и `NEWS_SOURCES__CURRENTS__API_KEY` подключают Currents API. Максимум 250 локальных запросов в сутки (UTC), включая попытки с ошибкой.
+
+
+## Консольный менеджер
+
+Файл manager.sh находится в корне репозитория. Запускай его от root: `sudo bash manager.sh`.
+
+Менеджер работает с существующей установкой в `/opt/news-digest-bot` и systemd-службой `news-digest-bot`. Он не запускает установщик, не редактирует `.env`, не меняет домен, SSL, Nginx или пароль веб-панели.
+
+Возможности: проверка и установка коммита ветки main; безопасный перезапуск, запуск и остановка systemd-службы; просмотр статуса и журнала; диагностика CPU, RAM, диска, Node.js и Nginx; резервная копия `.env`, `config.json`, каталога `data` и файлов баз данных; откат последнего успешного обновления при наличии сохранённой копии кода и зависимостей.
+
+Для короткого запуска выполни `sudo bash manager.sh --install-command`, затем запускай `newsdigest-manager`.
