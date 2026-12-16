@@ -3,9 +3,24 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#141b17"><meta name="color-scheme" content="dark light"><script src="/theme.js"></script><link rel="icon" type="image/svg+xml" href="/favicon.svg?v=166"><title>NewsDigestBot — панель управления</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/components.css"><link rel="stylesheet" href="/theme.css"><script src="/panel-fields.js" defer></script><script src="/panel-editor.js" defer></script><script src="/panel.js" defer></script></head>
 <body>
 <a href="#main-content" class="skip-link">Перейти к содержимому</a>
-<main id="login" class="login">
-  <div class="login-intro"><a href="/" class="brand">NewsDigestBot</a><div><p class="eyebrow">Новости по твоим правилам</p><h1>От источника<br>до публикации</h1><p>Подключи источники, выбери модель и настрой выпуск новостей в Telegram.</p></div><div class="login-bottom"><span class="login-caption">Источники → Редактура → Telegram</span><button type="button" class="secondary theme-toggle" data-theme-toggle>Светлая тема</button></div></div>
-  <div class="login-access"><form id="loginForm"><p class="eyebrow">Панель управления</p><h2>Вход в редакцию</h2><p>Введи пароль, заданный при установке</p><label for="password">Пароль панели</label><input id="password" type="password" autocomplete="current-password" required><button type="submit">Войти в панель <span aria-hidden="true">→</span></button><div id="loginSecond" hidden><p>Подтверди вход в Telegram. Код для сверки: <strong id="loginCode"></strong></p><a id="loginLink" target="_blank" rel="noopener noreferrer">Открыть Telegram-бота</a></div><p id="loginError" role="alert"></p><p class="login-note">Токен Telegram и ключи ИИ настраиваются после входа</p></form></div>
+<main id="login" class="login login-redesign">
+  <header class="auth-header">
+    <a href="/" class="auth-brand"><img src="/favicon.svg" width="36" height="36" alt=""><span>NewsDigestBot</span></a>
+    <button type="button" class="secondary theme-toggle" data-theme-toggle>Светлая тема</button>
+  </header>
+  <div class="login-access">
+    <form id="loginForm">
+      <div class="auth-symbol" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg></div>
+      <h1>Вход в панель</h1>
+      <p class="auth-description">Управление новостями и публикациями</p>
+      <label for="password">Пароль</label>
+      <input id="password" type="password" autocomplete="current-password" placeholder="Введите пароль" required>
+      <button type="submit">Войти <span aria-hidden="true">→</span></button>
+      <div id="loginSecond" hidden><p>Подтверди вход в Telegram. Код для сверки: <strong id="loginCode"></strong></p><a id="loginLink" target="_blank" rel="noopener noreferrer">Открыть Telegram-бота</a></div>
+      <p id="loginError" role="alert"></p>
+    </form>
+  </div>
+  <footer class="auth-footer">NewsDigestBot · Панель управления</footer>
 </main>
 <div id="app" hidden>
   <aside class="sidebar"><a href="/" class="brand">NewsDigestBot</a><div class="workspace-name">Редакция новостей</div><p class="nav-heading">Управление</p><nav id="navigation" aria-label="Разделы панели"></nav><button id="navMore" class="secondary nav-more" type="button" aria-expanded="false">Другие настройки</button><div class="sidebar-footer"><div><span class="eyebrow">Версия приложения</span><span id="version">—</span></div><button type="button" class="secondary update-check" data-update-check>Проверить обновления</button><button id="logout" class="secondary">Выйти из панели</button></div></aside>
