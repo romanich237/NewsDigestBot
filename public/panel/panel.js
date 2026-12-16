@@ -86,6 +86,11 @@ const META = {
   hashtag:["Хэштег","Без символа #"],
   fallback_only:["Только запасной источник","Запрашивать при недостатке свежих новостей"],
   server:["Сервер","HTTPS-адрес Mastodon"],
+  quality_review:["Редакционная проверка","Оценка фактов, актуальности, рекламы и противоречий перед публикацией"],
+  audience_region:["Регион аудитории","Региональная модерация — не юридическая гарантия"],
+  audience_age:["Возраст аудитории","Семейный или взрослый контент"],
+  moderation_topics:["Ограничения аудитории","Темы, требующие исключения из автоматических публикаций"],
+  primary_sources:["Первоисточники","Домены и названия официальных источников"],
   editor_prompt:["Редактор промпта","Дополнительные инструкции редакции"],
   source_priority:["Приоритет источников","Домены или точные названия в порядке приоритета"],
   source_blacklist:["Чёрный список","Домены или точные названия"],
@@ -736,6 +741,8 @@ function renderField(key, value, parts, parent) {
   copy.append(node("label", { for: id }, meta[0]));
   let input;
   let choices = ENUMS[full];
+  if(key==="audience_region") choices=[["global","Без региональных ограничений"],["ru","Россия"],["eu","Европейский союз"],["us","США"],["custom","Свои ограничения"]];
+  if(key==="audience_age") choices=[["adult","Взрослая"],["family","Семейная"]];
   if(full==="news_sources.hacker_news.feed") choices=[["topstories","Популярные"],["newstories","Новые"],["beststories","Лучшие"]];
   const localeField = parts[0] === "news_sources" && ["language","country"].includes(key) && ["newsapi","gnews","mediastack","google_news","currents"].includes(parts[1]);
   if (localeField) {

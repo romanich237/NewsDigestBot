@@ -4,7 +4,7 @@ function identity(item){
 }
 function matches(item,value){const v=String(value).trim().toLowerCase(),host=identity(item);return !!v&&(host===v||host.endsWith("."+v)||String(item.source||"").toLowerCase()===v);}
 function editorial(items,cfg={}){
-  const priority=cfg.source_priority||[], blacklist=cfg.source_blacklist||[];
+  const priority=[...(cfg.primary_sources||[]),...(cfg.source_priority||[])], blacklist=cfg.source_blacklist||[];
   const rank=x=>{const i=priority.findIndex(v=>matches(x,v));return i<0?priority.length:i;};
   const sorted=items.filter(x=>!blacklist.some(v=>matches(x,v))).sort((a,b)=>rank(a)-rank(b)||new Date(b.publishedAt)-new Date(a.publishedAt));
   const groups=[];

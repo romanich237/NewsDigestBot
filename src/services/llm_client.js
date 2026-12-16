@@ -11,6 +11,7 @@ class LlmClient {
     this.failures = 0;
     this.retryAt = 0;
     this.tail = Promise.resolve();
+    this.health = new Map();
   }
   chat(messages) {
     const task = this.tail.then(() => this.cachedChat(messages));
@@ -45,12 +46,32 @@ class LlmClient {
   }
   async chatWith(cfg, messages) {
     const models = [...new Set([cfg.model, ...(Array.isArray(cfg.models) ? cfg.models : [])].filter(Boolean))];
+    const key = model => JSON.stringify([cfg.provider,cfg.base_url,model]);
+    const state = model => this.health.get(key(model)) || this.tracker?.db?.modelHealth(key(model)) || {success:0, failure:0, latency:0, streak:0, until:0};
+    const available = models.filter(model => state(model).until <= Date.now());
+    available.sort((a,b) => (state(a).latency || 0) - (state(b).latency || 0));
     let last;
-    for (const model of models) {
-      try { return await this.chatModel({...cfg, model}, messages); }
-      catch (error) { last = error; }
+    for (const model of available) {
+      const previous = state(model), start = Date.now();
+      let next;
+      try {
+        const result = await this.chatModel({...cfg, model}, messages);
+        const elapsed = Date.now()-start;
+        next = {...previous,success:previous.success+1,latency:previous.latency?Math.round(previous.latency*.75+elapsed*.25):elapsed,streak:0,until:0};
+        return result;
+      } catch (error) {
+        last = error;
+        if (/Лимит (?:расходов )?ИИ/.test(error.message)) throw error;
+        const streak = previous.streak+1;
+        next = {...previous,failure:previous.failure+1,streak,until:Date.now()+Math.min(900000,30000*2**Math.min(streak-1,5))};
+      } finally {
+        if (next) {
+          this.health.set(key(model),next);
+          try { this.tracker?.db?.saveModelHealth(key(model),next); } catch (error) { console.warn("[MODEL HEALTH]",error.message); }
+        }
+      }
     }
-    throw last || new Error("Не задана модель");
+    throw last || new Error("Нет доступных моделей: проверь настройки или дождись окончания паузы");
   }
   async chatModel(cfg, messages) {
     if (!cfg.enabled) throw new Error("ИИ отключён");

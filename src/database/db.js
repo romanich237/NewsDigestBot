@@ -15,6 +15,9 @@ class AppDatabase {
 
   migrate() {
     this.db.exec(`
+      CREATE TABLE IF NOT EXISTS model_health (
+        model_key TEXT PRIMARY KEY, state TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS published_news (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         title TEXT NOT NULL,
@@ -76,6 +79,13 @@ class AppDatabase {
     `);
   }
 
+  modelHealth(key) {
+    const row=this.db.prepare("SELECT state FROM model_health WHERE model_key=?").get(key);
+    return row ? JSON.parse(row.state) : null;
+  }
+  saveModelHealth(key,state) {
+    this.db.prepare("INSERT INTO model_health VALUES (?,?) ON CONFLICT(model_key) DO UPDATE SET state=excluded.state").run(key,JSON.stringify(state));
+  }
   enqueueSocial(row) {
     this.db.prepare("INSERT OR IGNORE INTO social_outbox(id,dedup_key,target,body) VALUES(?,?,?,?)").run(row.id,row.key,row.target,row.body);
   }

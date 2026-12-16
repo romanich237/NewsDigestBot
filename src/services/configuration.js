@@ -162,6 +162,10 @@ function validate(config, ready = false) {
     errors.push(`Подпись: ${error.message}`);
   }
   fail(Number.isInteger(config.telegram.max_post_chars) && config.telegram.max_post_chars >= 100 && config.telegram.max_post_chars <= 4096, "Telegram: лимит от 100 до 4096 символов");
+  fail(["global","ru","eu","us","custom"].includes(config.digest.audience_region),"Некорректный регион аудитории");
+  fail(["adult","family"].includes(config.digest.audience_age),"Некорректный возраст аудитории");
+  fail(typeof config.digest.quality_review==="boolean","Редакционная проверка: выбери да или нет");
+  for(const key of ["moderation_topics","primary_sources"]) fail(Array.isArray(config.digest[key])&&config.digest[key].length<=100&&config.digest[key].every(x=>typeof x==="string"&&x.length<=200),"Некорректный список редакционных ограничений");
   number(config.digest.min_sources,2,6,"Минимум источников");
   number(config.digest.merge_similarity,0.5,1,"Сходство новостей");
   fail(typeof config.digest.editor_prompt==="string"&&config.digest.editor_prompt.length<=8000,"Промпт: до 8000 символов");

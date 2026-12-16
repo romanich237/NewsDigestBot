@@ -121,7 +121,12 @@ module.exports = () => ({
     "merge_similarity": 0.75,
     "source_priority": [],
     "source_blacklist": [],
-    "editor_prompt": ""
+    "editor_prompt": "",
+    "quality_review": true,
+    "audience_region": "global",
+    "audience_age": "adult",
+    "moderation_topics": [],
+    "primary_sources": []
   },
   "images": {
     "enabled": false,
