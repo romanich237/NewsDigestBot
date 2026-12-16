@@ -36,6 +36,12 @@ async function channelTitle(value,timeout=8000) {
   pending.set(channel,request);
   try{return await request;}finally{pending.delete(channel);}
 }
+function hasMedia(message) {
+  return message.find(".tgme_widget_message_photo_wrap, .tgme_widget_message_video_player, .tgme_widget_message_video_wrap, .tgme_widget_message_grouped_wrap, .tgme_widget_message_roundvideo, .tgme_widget_message_animation, .tgme_widget_message_document_wrap, video").filter((_,node)=>!message.find(".tgme_widget_message_link_preview, .tgme_widget_message_reply").toArray().some(parent=>parent===node||require("cheerio").contains(parent,node))).length>0;
+}
+function mediaCaption(text) {
+  return /(?:^|[\n.!?]\s*)[\p{Emoji_Presentation}\s]*(?:кадры\s+(?:с|из|как|момент)|(?:на|в)\s+(?:фото|видео|кадрах|снимке)(?![\p{L}])|(?:фото|видео|снимки|кадры)\s*[:—-]|смотрите\s+(?:фото|видео)|(?:появились|опубликованы)\s+(?:кадры|фото|видео))/iu.test(text);
+}
 function parsePosts(html, channel, maxPosts = 20) {
   channel = normalizeChannel(channel);
   const $ = cheerio.load(html);
@@ -48,10 +54,12 @@ function parsePosts(html, channel, maxPosts = 20) {
     const match = (message.attr("data-post") || "").match(/^([a-zA-Z0-9_]+)\/(\d+)$/);
     if (!match || match[1].toLowerCase() !== channel) return;
     if (message.find(".tgme_widget_message_service, .tgme_widget_message_sponsored").length) return;
+    if (hasMedia(message)) return;
     const body = message.find(".tgme_widget_message_text").first().clone();
     body.find("script, style, .tgme_widget_message_link_preview, .tgme_widget_message_reply").remove();
     body.find("br").replaceWith("\n");
     const description = body.text().replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+    if (mediaCaption(description)) return;
     if (!description || !/[\p{L}\p{N}]/u.test(description)) return;
     const published = Date.parse(message.find(".tgme_widget_message_date time").first().attr("datetime") || "");
     if (!Number.isFinite(published) || published > Date.now() + 300000) return;
@@ -103,7 +111,7 @@ async function inspectChannel(value, botToken) {
   const pageText=$("body").text().toLowerCase();
   const privatePage=/this channel is private|канал является приватным|private channel|channel is unavailable/.test(pageText);
   const nodes=$(".tgme_widget_message[data-post]");
-  const textPosts=nodes.filter((_,node)=>!!$(node).find(".tgme_widget_message_text").first().text().trim()).length;
+  const textPosts=parsePosts(response.data,channel,Number.MAX_SAFE_INTEGER).length;
   if(privatePage||(!title&&!nodes.length)) {
     return {ok:false,isPrivate:privatePage,username:channel,title:null,posts:nodes.length,textPosts,botMember:null,message:privatePage?"Канал приватный: публичная лента t.me/s недоступна.":"Telegram не показал публичную ленту. Проверь имя канала или доступность с сервера."};
   }
@@ -118,7 +126,7 @@ async function inspectChannel(value, botToken) {
       }
     } catch {}
   }
-  return {ok:true,isPrivate:false,username:channel,title:title||"@"+channel,posts:nodes.length,textPosts,botMember,message:textPosts?"Публичный канал доступен. Найдены текстовые публикации.":"Канал публичный, но в последних публикациях нет текста. Медиа без подписи не подходят для текстового дайджеста."};
+  return {ok:true,isPrivate:false,username:channel,title:title||"@"+channel,posts:nodes.length,textPosts,botMember,message:textPosts?"Публичный канал доступен. Найдены текстовые публикации.":"Канал публичный, но в последних публикациях нет текста. Публикации с фото и видео исключаются из текстового дайджеста."};
 }
 
-module.exports = { normalizeChannel, parsePosts, fetchChannel, channelTitle, inspectChannel };
+module.exports = { hasMedia, mediaCaption, normalizeChannel, parsePosts, fetchChannel, channelTitle, inspectChannel };
