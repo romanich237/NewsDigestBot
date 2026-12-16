@@ -334,7 +334,7 @@ class TelegramSender {
         const result=await this.service.requestRestart({chatId:ctx.chat.id,userId:ctx.from.id});
         const messages={
           restarting:"🔄 Запрос принят. Сервис перезапускается. После запуска бот сообщит, что снова в сети.",
-          queued:"🕒 Запрос сохранён. Текущая публикация завершится, после чего бот уведомит тебя и перезапустится автоматически.",
+          queued:"🕒 Запрос сохранён. Бот дождётся завершения публикации и всех подготовленных предпросмотров, затем уведомит тебя и перезапустится автоматически.",
           update:"📦 Запрос сохранён. Сейчас выполняется обновление — оно само перезапустит бот. После запуска придёт уведомление."
         };
         await ctx.editMessageText(messages[result.status]||messages.queued).catch(()=>ctx.reply(messages[result.status]||messages.queued));

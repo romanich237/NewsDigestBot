@@ -103,7 +103,10 @@ async function main() {
   function savePendingRestart(record){writeJson(pendingRestartFile,record);}
   function removePendingRestart(){try{fs.unlinkSync(pendingRestartFile);}catch(error){if(error.code!=="ENOENT")throw error;}}
   function updateInProgress(){
-    return paused||fs.existsSync(path.join(ROOT,".updates","control.json"))||fs.existsSync(path.join(ROOT,".updates","transaction.json"));
+    const dir=path.join(ROOT,".updates");
+    const worker=readJson(path.join(dir,"worker-state.json"));
+    const workerBusy=["checking","preparing","draining","installing","restarting"].includes(worker?.phase)&&Date.now()-Date.parse(worker.updatedAt||0)<30*60*1000;
+    return paused||workerBusy||fs.existsSync(path.join(dir,"control.json"))||fs.existsSync(path.join(dir,"transaction.json"));
   }
   async function maybeRunPendingRestart(notify=true){
     const request=pendingRestart();
@@ -120,7 +123,7 @@ async function main() {
     if(notify&&request.chatId&&telegram?.bot?.telegram){
       await telegram.bot.telegram.sendMessage(request.chatId,"✅ Публикация завершена. Сохранённый запрос на перезапуск выполняется.").catch(()=>{});
     }
-    restartTimer=setTimeout(()=>process.kill(process.pid,"SIGTERM"),1800);
+    restartTimer=setTimeout(()=>process.kill(process.pid,"SIGTERM"),3000);
   }
   async function finishRestartNotice(activeBot){
     if(telegram!==activeBot||!ready)return;

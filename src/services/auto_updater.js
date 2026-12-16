@@ -62,6 +62,7 @@ class AutoUpdater {
     if (!this.settings.enabled) return;
     fs.mkdirSync(this.dir, { recursive: true });
     const control = path.join(this.dir, 'control.json');
+    writeJson(path.join(this.dir, "worker-state.json"), {phase:"idle",updatedAt:new Date().toISOString()});
     if (fs.existsSync(control)) fs.unlinkSync(control);
     const stateFile = path.join(this.dir, 'installed.json');
     const state = readJson(stateFile);

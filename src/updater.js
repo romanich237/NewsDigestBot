@@ -7,6 +7,10 @@ const execute = promisify(execFile);
 const { readJson, writeJson, updateSettings, recoverUpdate } = require('./services/auto_updater');
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const ROOT = path.resolve(__dirname, '..');
+const WORKER_STATE = path.join(ROOT, ".updates", "worker-state.json");
+function setWorkerState(phase, extra = {}) {
+  writeJson(WORKER_STATE, { phase, updatedAt: new Date().toISOString(), ...extra });
+}
 
 async function run(cmd, args, cwd, timeout = 120000) {
   try { return (await execute(cmd, args, { cwd, timeout, maxBuffer: 8 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } })).stdout; }
@@ -133,6 +137,7 @@ async function waitForDrain(dir, id) {
 }
 async function check(root, settings, checkOnly = false) {
   const dir = path.join(root, '.updates'); fs.mkdirSync(dir, { recursive: true });
+  setWorkerState("checking");
   const url = `https://github.com/${settings.repository}.git`;
   const remote = (await run('git', ['ls-remote', url, `refs/heads/${settings.branch}`], root)).trim().split(/\s/)[0];
   if (!/^[a-f0-9]{40}$/.test(remote)) throw new Error('Ветка GitHub не найдена');
@@ -144,15 +149,18 @@ async function check(root, settings, checkOnly = false) {
   writeJson(path.join(dir, 'status.json'), status);
   if (current === remote) {
     if (installed?.needsRestart && !checkOnly && process.env.NEWS_UPDATER_CAN_RESTART === '1') {
+      setWorkerState("draining");
       const id = `${Date.now()}-${remote}`;
       await waitForDrain(dir, id);
       writeJson(path.join(dir, 'control.json'), { phase: 'restart', id, revision: remote });
+      setWorkerState("restarting",{revision:remote});
       return true;
     }
+    setWorkerState("idle");
     return false;
   }
   console.log(`[UPDATE] Доступен коммит ${remote.slice(0, 8)}`);
-  if (checkOnly || !settings.autoInstall || process.env.NEWS_UPDATER_CAN_RESTART !== '1') return false;
+  if (checkOnly || !settings.autoInstall || process.env.NEWS_UPDATER_CAN_RESTART !== '1') { setWorkerState("idle"); return false; }
   if (git) {
     const branch = (await run('git', ['branch', '--show-current'], root)).trim();
     if (branch !== settings.branch) throw new Error('Текущая Git-ветка не совпадает с updates.branch');
@@ -166,19 +174,23 @@ async function check(root, settings, checkOnly = false) {
     }
   }
   const previousFiles = (await gitFiles(root)) || installed?.files?.filter(managed) || [];
+  setWorkerState("preparing",{revision:remote});
   const prepared = await stageRevision(root, dir, settings, remote);
   // Recheck local files after downloads/dependency preparation.
   await gitFiles(root);
   const id = `${Date.now()}-${remote}`;
   try {
+    setWorkerState("draining",{revision:remote});
     await waitForDrain(dir, id);
+    setWorkerState("installing",{revision:remote});
     await backupRuntime(root, dir);
     await installFiles(root, dir, prepared, remote, previousFiles, oldHead);
     writeJson(path.join(dir, 'status.json'), { ...status, installed: remote, updateAvailable: false, installedAt: new Date().toISOString() });
     writeJson(path.join(dir, 'control.json'), { phase: 'restart', id, revision: remote });
+    setWorkerState("restarting",{revision:remote});
     console.log(`[UPDATE] Установлен ${remote.slice(0, 8)}. Перезапуск бота.`);
     return true;
-  } catch (error) { removeFile(path.join(dir, 'control.json')); throw error; }
+  } catch (error) { removeFile(path.join(dir, 'control.json')); setWorkerState("idle",{error:error.message}); throw error; }
 }
 async function main() {
   if (process.argv.includes('--check')) {
@@ -211,12 +223,14 @@ async function main() {
       if (!settings.enabled) return;
       try { if (await check(ROOT, settings, process.argv.includes('--check'))) return; }
       catch (error) {
+        setWorkerState("idle",{error:error.message});
         console.error('[UPDATE]', error.message);
         const status = readJson(path.join(dir, 'status.json'), {});
         writeJson(path.join(dir, 'status.json'), { ...status, error: error.message, errorAt: new Date().toISOString() });
         if (process.argv.includes('--check')) process.exitCode = 1;
       }
-      if (process.argv.includes('--check')) return;
+      if (process.argv.includes('--check')) { setWorkerState("idle"); return; }
+      setWorkerState("idle");
       const deadline = Date.now() + settings.intervalSeconds * 1000;
       const wake = path.join(dir, "wake.json");
       while (Date.now() < deadline) {
