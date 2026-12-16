@@ -138,3 +138,66 @@ nav .nav-index {display:none;}
   .auth-header { flex-wrap: wrap; }
   .login-redesign .login-access form { padding: 18px; }
 }
+
+/* Dashboard layout: consistent surfaces, compact controls and mobile safe areas. */
+#app { --panel-radius: 14px; }
+#app .brand img { flex: none; border-radius: 8px; }
+#app .sidebar { overflow-y: auto; }
+#app .sidebar nav button { min-height: 42px; border-radius: 10px; }
+#app .workspace { background: var(--bg); }
+#app .topbar { background: var(--sidebar); }
+#app .page-heading h1 { font-weight: 650; letter-spacing: -.7px; }
+#app .page-heading .eyebrow { margin-bottom: 5px; }
+#app .overview-grid { gap: 16px; margin-bottom: 24px; }
+#app .publication-state { border: 1px solid var(--line); border-radius: var(--panel-radius); }
+#app .metrics { display: grid; gap: 12px; }
+#app .metrics > div { min-width: 0; width: auto; padding: 16px; border: 1px solid var(--line); border-radius: var(--panel-radius); background: var(--surface); overflow-wrap: anywhere; }
+#app .connection-steps { gap: 10px; border: 0; border-radius: 0; overflow: visible; }
+#app .route-step { border: 1px solid var(--line); border-radius: var(--panel-radius); background: var(--surface); }
+#app .route-step:hover { border-color: var(--accent); }
+#app .dashboard-fold, #app .simple-fold { border-radius: var(--panel-radius); }
+#app .dashboard-fold > summary, #app .simple-fold > summary { min-height: 44px; }
+#app #fields > .group { padding: 22px; border: 1px solid var(--line); border-radius: var(--panel-radius); background: var(--surface); margin-bottom: 16px; }
+#app .field-control input:not([type=checkbox]), #app .field-control select, #app .field-control textarea { border-radius: 10px; }
+#app .field-control, #app .field-copy, #app .group { min-width: 0; overflow-wrap: anywhere; }
+#app .savebar { background: var(--sidebar); }
+@media (max-width:760px) {
+  #app .sidebar { min-height: 58px; padding: 10px 16px; overflow: visible; }
+  #app .sidebar > .brand { min-height: 38px; padding: 0; gap: 8px; font-size: 16px; }
+  #app .sidebar-footer { top: 8px; right: 16px; }
+  #app .topbar { display: grid; grid-template-columns: minmax(0,1fr); height: auto; gap: 8px; padding: 10px 16px; }
+  #app .mobile-navigation select { min-height: 44px; font-size: 16px; border-radius: 10px; }
+  #app .topbar-actions { display: flex; gap: 8px; }
+  #app .topbar-actions button { flex: 1; max-width: none; min-height: 44px; font-size: 12px; }
+  #app .content { padding: 20px 14px calc(124px + env(safe-area-inset-bottom)); }
+  #app.overview-page .content { padding-bottom: 24px; }
+  #app .page-heading { margin-bottom: 18px; gap: 10px; }
+  #app .page-heading h1 { font-size: 26px; margin-bottom: 6px; }
+  #app .page-heading > button { min-height: 44px; min-width: 44px; }
+  #app .publication-state { padding: 18px; }
+  #app .publication-state h2 { font-size: 22px; }
+  #app .state-caption { margin-bottom: 12px; }
+  #app .publication-state > p { margin-bottom: 16px; }
+  #app .metrics { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  #app .metrics > div { padding: 12px; }
+  #app .metrics strong { font-size: 20px; }
+  #app .connection-steps { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  #app .route-step { padding: 12px; min-height: 84px; }
+  #app .route-step strong { font-size: 14px; }
+  #app #fields > .group { padding: 14px; }
+  #app .field { padding: 14px 0; gap: 8px; }
+  #app .field-control > button { min-height: 44px; max-width: 100%; white-space: normal; }
+  #app .check-option { min-height: 44px; overflow-wrap: anywhere; }
+  #app .array-item { padding: 12px; }
+  #app .server-grid { gap: 8px; }
+  #app .api-stat-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #app .savebar { padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); }
+  #app .savebar .actions { grid-template-columns: minmax(0,1fr) minmax(0,1.5fr); gap: 8px; }
+  #app .savebar button { min-height: 48px; font-size: 13px; }
+  #app .editor-toolbar { flex-wrap: wrap; }
+  html { scroll-padding-top: 120px; scroll-padding-bottom: 124px; }
+}
+@media (max-width:340px) {
+  #app .metrics, #app .connection-steps, #app .api-stat-grid { grid-template-columns: 1fr; }
+  #app .savebar button { font-size: 12px; }
+}
