@@ -18,33 +18,33 @@ class LlmClient {
     this.tail = task.catch(() => {});
     return task;
   }
-  chatDetailed(messages) {
+  chatDetailed(messages, options={}) {
     const started=Date.now();
     const task=this.tail.then(async()=>{
       const metrics={input:0,output:0,total:0,known:true,cached:false,model:null};
-      const value=await this.cachedChat(messages,metrics);
+      const value=await this.cachedChat(messages,metrics,options);
       return {value,metrics:{...metrics,durationMs:Date.now()-started}};
     });
     this.tail=task.catch(()=>{});
     return task;
   }
-  async cachedChat(messages, metrics) {
-    const key = createHash("sha256").update(JSON.stringify(messages)).digest("hex");
+  async cachedChat(messages, metrics, options={}) {
+    const key = createHash("sha256").update(JSON.stringify([messages,options])).digest("hex");
     const hit = this.cache.get(key);
     if (hit && hit.expires > Date.now()) { if(metrics)metrics.cached=true; return hit.value; }
     let value;
     if (this.cfg.backup?.enabled && Date.now() < this.retryAt) {
-      value = await this.chatWith(this.cfg.backup, messages, metrics);
+      value = await this.chatWith(this.cfg.backup, messages, metrics, options);
     } else {
       try {
-        value = await this.chatWith(this.cfg, messages, metrics);
+        value = await this.chatWith(this.cfg, messages, metrics, options);
         this.failures = 0;
         this.retryAt = 0;
       } catch (error) {
         if (!this.cfg.backup?.enabled) throw error;
         if (++this.failures >= 3) this.retryAt = Date.now() + 300000;
         console.warn("[LLM] Переключение на резервную модель");
-        value = await this.chatWith(this.cfg.backup, messages, metrics);
+        value = await this.chatWith(this.cfg.backup, messages, metrics, options);
       }
     }
     if (Buffer.byteLength(value) <= 32768) {
@@ -54,7 +54,7 @@ class LlmClient {
     }
     return value;
   }
-  async chatWith(cfg, messages, metrics) {
+  async chatWith(cfg, messages, metrics, options={}) {
     const models = [...new Set([cfg.model, ...(Array.isArray(cfg.models) ? cfg.models : [])].filter(Boolean))];
     const key = model => JSON.stringify([cfg.provider,cfg.base_url,model]);
     const state = model => this.health.get(key(model)) || this.tracker?.db?.modelHealth(key(model)) || {success:0, failure:0, latency:0, streak:0, until:0};
@@ -65,7 +65,7 @@ class LlmClient {
       const previous = state(model), start = Date.now();
       let next;
       try {
-        const result = await this.chatModel({...cfg, model}, messages, metrics);
+        const result = await this.chatModel({...cfg, model}, messages, metrics, options);
         const elapsed = Date.now()-start;
         next = {...previous,success:previous.success+1,latency:previous.latency?Math.round(previous.latency*.75+elapsed*.25):elapsed,streak:0,until:0};
         return result;
@@ -83,13 +83,13 @@ class LlmClient {
     }
     throw last || new Error("Нет доступных моделей: проверь настройки или дождись окончания паузы");
   }
-  async chatModel(cfg, messages, metrics) {
+  async chatModel(cfg, messages, metrics, options={}) {
     if (!cfg.enabled) throw new Error("ИИ отключён");
     if (!cfg.api_key || /^YOUR_/.test(cfg.api_key)) throw new Error("Не задан API-ключ");
     if (!cfg.model || /^YOUR_/.test(cfg.model)) throw new Error("Не задана модель");
     const parameter = cfg.token_parameter || "max_tokens";
     if (!["max_tokens", "max_completion_tokens"].includes(parameter)) throw new Error("Некорректный параметр токенов");
-    const body = { model: cfg.model, messages, [parameter]: cfg.max_output_tokens || 8192 };
+    const body = { model: cfg.model, messages, [parameter]: Math.min(cfg.max_output_tokens || 8192, options.maxOutputTokens || Infinity) };
     if (cfg.temperature !== null && cfg.temperature !== undefined && cfg.temperature !== "") body.temperature = Number(cfg.temperature);
     this.tracker?.checkBudget?.(cfg.provider || "custom", messages, body[parameter]);
     let data;

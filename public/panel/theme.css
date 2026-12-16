@@ -225,8 +225,12 @@ body.assistant-page .assistant-chat { min-height: max(280px, calc(100dvh - 300px
 body.assistant-page .assistant-log { flex:1 1 auto; max-height:none; min-height:100px; }
 body.assistant-page .assistant-composer { margin-top:auto; position:sticky; bottom:0; z-index:2; }
 @media(max-width:640px) {
-  body.assistant-page .assistant-chat { min-height:max(220px,calc(100dvh - 350px)); }
+  body.assistant-page .assistant-chat { min-height:max(220px,calc(100dvh - 290px)); }
   body.assistant-page .assistant-composer { padding-bottom:max(12px,env(safe-area-inset-bottom,0px)); }
 }
 
 .assistant-metrics { font-size:12px; opacity:.7; margin-top:8px; line-height:1.4; }
+
+.assistant-page :is(.assistant-composer,.assistant-log,.assistant-plan) { box-sizing:border-box; min-width:0; }
+.assistant-page .assistant-composer textarea { display:block; box-sizing:border-box; }
+.assistant-page .assistant-composer button { margin:0; }
