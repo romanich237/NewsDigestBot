@@ -305,8 +305,7 @@ async function main() {
             const {updateSettings,readJson}=require("./services/auto_updater");
             const settings=updateSettings(config);
             const execFile=require("util").promisify(require("child_process").execFile);
-            const {stdout}=await execFile("git",["ls-remote","https://github.com/"+settings.repository+".git","refs/heads/"+settings.branch],{cwd:ROOT,timeout:30000,env:{...process.env,GIT_TERMINAL_PROMPT:"0"}});
-            const available=stdout.trim().split(/\s+/)[0];
+            const available=await require("./services/update_revision").remoteRevision(ROOT,settings);
             if(!/^[a-f0-9]{40}$/.test(available))throw new Error("Ветка GitHub не найдена.");
             const installed=fs.existsSync(path.join(ROOT,".git"))?(await execFile("git",["rev-parse","HEAD"],{cwd:ROOT,timeout:10000})).stdout.trim():readJson(path.join(ROOT,".updates/installed.json"))?.revision;
             if(!installed)throw new Error("Установленный коммит не определён.");

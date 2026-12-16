@@ -141,7 +141,7 @@ async function check(root, settings, checkOnly = false) {
   const dir = path.join(root, '.updates'); fs.mkdirSync(dir, { recursive: true });
   if (!checkOnly) setWorkerState("checking");
   const url = `https://github.com/${settings.repository}.git`;
-  const remote = (await run('git', ['ls-remote', url, `refs/heads/${settings.branch}`], root)).trim().split(/\s/)[0];
+  const remote = await require("./services/update_revision").remoteRevision(root, settings);
   if (!/^[a-f0-9]{40}$/.test(remote)) throw new Error('Ветка GitHub не найдена');
   const git = fs.existsSync(path.join(root, '.git'));
   const oldHead = git ? (await run('git', ['rev-parse', 'HEAD'], root)).trim() : null;
