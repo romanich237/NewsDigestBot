@@ -206,9 +206,17 @@ async function main() {
         if(!entry)throw new Error('Не удалось подготовить новость в заданном лимите.');
         return entry;
       }
-      const all = channel ? (await fetcher.fetchTelegram(channel)).filter(x=>Date.parse(x.publishedAt)>=Date.now()-(config.digest.lookback_hours||48)*3600000&&Date.parse(x.publishedAt)<=Date.now()+300000).sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt)) : await fetcher.fetchAll(true);
-      const fresh = db.filterUnpublished(all, config.digest.dedup_similarity || 0.86, jaccard, config.digest.memory_days || 30, true);
-      if (!fresh.length) throw new Error("Новых непоказанных новостей пока нет. Попробуй позже.");
+      const all = channel
+        ? (await fetcher.fetchTelegram(channel)).sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt))
+        : await fetcher.fetchAll(true);
+      if(channel&&!all.length)throw new Error("Не удалось получить текстовые публикации из канала. Проверь, что канал публичный и в нём есть доступные текстовые посты.");
+      const fresh = channel
+        ? db.filterChannelUnseen(all,config.digest.memory_days||30)
+        : db.filterUnpublished(all,config.digest.dedup_similarity||0.86,jaccard,config.digest.memory_days||30,true);
+      console.log("[TG MANUAL]"+(channel?" @"+channel:"")+" Получено: "+all.length+"; ещё не показано: "+fresh.length);
+      if (!fresh.length) throw new Error(channel
+        ? "Последние публикации этого канала уже показывались или публиковались. Попробуй позже, когда появятся новые посты."
+        : "Новых непоказанных новостей пока нет. Попробуй позже.");
       const item = (await fetcher.enrichArticles(fresh.slice(0,1)))[0];
       if (!item) throw new Error("Не удалось получить новость.");
       const entry=await manualGenerator.fitEntry(await manualGenerator.generateOne(item));

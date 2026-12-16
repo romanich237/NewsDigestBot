@@ -108,6 +108,14 @@ class AppDatabase {
     this.db.prepare("INSERT INTO preview_news(url,title,seen_at,rejected) VALUES(?,?,?,?) ON CONFLICT(url) DO UPDATE SET title=excluded.title, seen_at=excluded.seen_at, rejected=MAX(preview_news.rejected,excluded.rejected)").run(item.url,String(item.title||""),Date.now(),rejected?1:0);
   }
 
+  filterChannelUnseen(items,days=30) {
+    const cutoff=Date.now()-Math.max(1,Number(days)||30)*86400000;
+    const rows=this.db.prepare("SELECT url FROM published_news WHERE published_at>=? AND url IS NOT NULL").all(new Date(cutoff).toISOString());
+    rows.push(...this.db.prepare("SELECT url FROM preview_news WHERE seen_at>=?").all(cutoff));
+    const seen=new Set(rows.map(row=>row.url).filter(Boolean));
+    return items.filter(item=>item?.url&&!seen.has(item.url));
+  }
+
   filterUnpublished(items,threshold,similarity,days,includePreviews=false) {
     const cutoff=Date.now()-days*86400000;
     const rows=this.db.prepare('SELECT title,url FROM published_news WHERE published_at>=?').all(new Date(cutoff).toISOString());
