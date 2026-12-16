@@ -274,10 +274,10 @@ class TelegramSender {
         try{return await channelTitle(channel);}catch{return channel;}
       })));
     }
-    const rows=visible.map((channel,i)=>[Markup.button.callback(Array.from(names[i]||channel).slice(0,60).join(""),"cd_pick_"+id+"_"+(page*8+i))]);
+    const rows=visible.map((channel,i)=>[Markup.button.callback("📰 "+Array.from(names[i]||channel).slice(0,60).join(""),"cd_pick_"+id+"_"+(page*8+i))]);
     const nav=[];
-    if(page>0)nav.push(Markup.button.callback("⬅️","cd_page_"+id+"_"+(page-1)));
-    if((page+1)*8<channels.length)nav.push(Markup.button.callback("➡️","cd_page_"+id+"_"+(page+1)));
+    if(page>0)nav.push(Markup.button.callback("⬅️ Пред.","cd_page_"+id+"_"+(page-1)));
+    if((page+1)*8<channels.length)nav.push(Markup.button.callback("➡️ След.","cd_page_"+id+"_"+(page+1)));
     if(nav.length)rows.push(nav);
     rows.push([Markup.button.callback("⬅️ Назад","panel")]);
     return ctx.reply("📰 Выбери источник. Бот подготовит последнюю ещё не показанную новость из этого канала.",Markup.inlineKeyboard(rows));
@@ -769,8 +769,8 @@ class TelegramSender {
     this.manualPreviews.set(id, {entry, user:String(ctx.from.id), chat:ctx.chat.id, expires:Date.now()+30*60000, busy:false});
     const confirmation = await ctx.reply("📰 Опубликовать эту новость в подключённых Telegram-каналах ("+channels.length+")?", Markup.inlineKeyboard([
       [Markup.button.callback("📎 Вложение","manual_edit_media_"+id),...(this.cfg.post_buttons_enabled!==false?[Markup.button.callback("🔗 Кнопка","manual_edit_button_"+id)]:[])],
-      [Markup.button.callback("Ссылка в тексте","manual_edit_link_"+id)],
-      [Markup.button.callback("🔎 Предпросмотр","manual_edit_preview_"+id),Markup.button.callback("Очистить","manual_edit_clear_"+id)],
+      [Markup.button.callback("🔗 Ссылка в тексте","manual_edit_link_"+id)],
+      [Markup.button.callback("🔎 Предпросмотр","manual_edit_preview_"+id),Markup.button.callback("🗑 Очистить","manual_edit_clear_"+id)],
       [Markup.button.callback("✅ Опубликовать", "manual_yes_"+id)],
       [Markup.button.callback("❌ Не публиковать", "manual_no_"+id)]
     ]));
