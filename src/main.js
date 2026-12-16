@@ -100,6 +100,7 @@ async function main() {
   let restartTimer=null,restartWatch=null;
   let restartNotice=readJson(pendingRestartFile);
   function pendingRestart(){return readJson(pendingRestartFile);}
+  function restartQueued(){return pendingRestart()?.phase==="queued";}
   function savePendingRestart(record){writeJson(pendingRestartFile,record);}
   function removePendingRestart(){try{fs.unlinkSync(pendingRestartFile);}catch(error){if(error.code!=="ENOENT")throw error;}}
   function updateInProgress(){
@@ -130,8 +131,8 @@ async function main() {
     const request=pendingRestart();
     if(!request||!["restarting","update"].includes(request.phase))return;
     const message=request.phase==="update"
-      ?"✅ Обновление завершено. NewsDigestBot снова в сети."
-      :"✅ NewsDigestBot успешно перезапущен.";
+      ?"✅ Отложенный перезапуск выполнен. NewsDigestBot снова в сети."
+      :"✅ Отложенный перезапуск выполнен. NewsDigestBot снова в сети.";
     if(!request.chatId){removePendingRestart();restartNotice=null;return;}
     try{
       await activeBot.bot.telegram.sendMessage(request.chatId,message);
@@ -150,6 +151,7 @@ async function main() {
     };
   }
   async function runAndSend(chatId) {
+    if (restartQueued()) throw new Error("Перезапуск уже запланирован. Новые публикации временно приостановлены.");
     if (!ready)
       throw new Error("Сначала заверши настройку и включи бота в панели.");
     if (paused || applying || restarting)
@@ -189,6 +191,7 @@ async function main() {
       .map(t => String(t.chat_id)))];
   }
   async function previewOne(channel, manualText) {
+    if (restartQueued()) throw new Error("Перезапуск уже запланирован. Заверши текущий предпросмотр.");
     if (!ready || !generator) throw new Error("Бот не подключён. Проверь настройки и состояние сервиса.");
     if (paused || applying || shutting || restarting) throw new Error("Сервис обновляется или применяет настройки.");
     if (manualBusy) throw new Error("Ручная новость уже обрабатывается.");
@@ -252,7 +255,7 @@ async function main() {
     }
   }
   function scheduleNext() {
-    if (!ready || shutting || restarting) return;
+    if (!ready || shutting || restarting || restartQueued()) return;
     clearSchedule();
     const min = Number(config.schedule.interval_min_minutes),
       max = Number(config.schedule.interval_max_minutes);
