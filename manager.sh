@@ -69,8 +69,9 @@ const dir=path.join(root,".updates");
 writeJson(path.join(dir,"force.json"),{revision,requestedAt:new Date().toISOString(),source:"manager.sh"});
 writeJson(path.join(dir,"wake.json"),{requestedAt:Date.now(),source:"manager.sh"});
 NODE
-  # If the periodic updater worker has not started yet, start the same worker now.
-  if [[ ! -d "$APP_DIR/.updates/worker.lock" ]]; then
+  # If no live updater owns the lock, start the normal worker immediately.
+  worker_pid="$(node -e 'try{process.stdout.write(String(require(process.argv[1]).pid||""))}catch{}' "$APP_DIR/.updates/worker.lock/owner.json" 2>/dev/null || true)"
+  if [[ ! -d "$APP_DIR/.updates/worker.lock" || -z "$worker_pid" ]] || ! kill -0 "$worker_pid" 2>/dev/null; then
     mkdir -p "$APP_DIR/logs"
     runuser -u "$APP_USER" -- env NEWS_UPDATER_CAN_RESTART=1 node "$APP_DIR/src/updater.js" >> "$APP_DIR/logs/manager-updater.log" 2>&1 &
   fi
