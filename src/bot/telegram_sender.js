@@ -145,6 +145,7 @@ class TelegramSender {
     const state=this.service.status();
     const text="<b>⚙️ Управление сервисом</b>\n\nВерсия: <b>"+escapeHtml(state.version)+"</b>\nСостояние: "+(state.busy?"готовится выпуск":state.ready?"работает":"не подключён");
     return ctx.reply(text,{parse_mode:"HTML",...Markup.inlineKeyboard([
+      [Markup.button.callback("📊 Статистика API","api_stats")],
       [Markup.button.callback("🔄 Проверить обновления","service_check")],
       [Markup.button.callback("⬇️ Установить обновление","service_install")],
       [Markup.button.callback("🔄 Перезапустить","service_restart")],
@@ -153,10 +154,8 @@ class TelegramSender {
   }
   menuKb() {
     return Markup.inlineKeyboard([
-      [Markup.button.callback("📰 Дайджест сейчас", "digest_now")],
-      [Markup.button.callback("📰 Дайджест из канала","channel_digest")],
-      [Markup.button.callback("📝 Ручная новость","manual_input")],
-      [Markup.button.callback("📊 Статистика API", "api_stats")],
+      [Markup.button.callback("📰 Собрать дайджест", "digest_now")],
+      [Markup.button.callback("📰 Из канала","channel_digest"), Markup.button.callback("📝 Ручной пост","manual_input")],
       [Markup.button.callback("⚙️ Настройки", "settings"),Markup.button.callback("🖥 Сервис","service_panel")],
     ]);
   }
@@ -214,7 +213,7 @@ class TelegramSender {
     ]);
   }
   async sendPanel(chatId) {
-    const text = "<b>📰 Панель управления NewsDigestBot</b>\n\nВыберите действие:";
+    const text = "<b>📰 NewsDigestBot</b>\n\nУправление публикациями";
     const options = {parse_mode:"HTML", ...this.menuKb()};
     return this.sendUi(chatId,text,options);
   }
