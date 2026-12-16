@@ -53,12 +53,13 @@ check_updates(){
 
 install_update(){
   if ! active; then fail "Сервис остановлен. Сначала запусти его."; return 1; fi
-  local info current remote ver repo branch old_pid new_pid installed state error
+  local info current remote ver repo branch old_pid new_pid installed state error start_epoch
   echo "Проверяю GitHub..."
   if ! info="$(update_info 2>&1)"; then fail "$info"; return 1; fi
   IFS=$'\t' read -r current remote ver repo branch <<< "$info"
   if [[ "$current" == "$remote" ]]; then ok "Установлена последняя версия."; return 0; fi
   old_pid="$(systemctl show -p MainPID --value "$SERVICE" 2>/dev/null || echo 0)"
+  start_epoch="$(date +%s)"
   warn "Найдено обновление ${remote:0:8}. Настройки, база данных, домен и SSL сохраняются."
   echo "Передаю задачу штатному обновлятору..."
   runuser -u "$APP_USER" -- node - "$APP_DIR" "$remote" <<'NODE'
@@ -73,7 +74,7 @@ NODE
     installed="$(node -e 'try{process.stdout.write(require(process.argv[1]).revision||"")}catch{}' "$APP_DIR/.updates/installed.json" 2>/dev/null || true)"
     new_pid="$(systemctl show -p MainPID --value "$SERVICE" 2>/dev/null || echo 0)"
     state="$(node -e 'try{process.stdout.write(require(process.argv[1]).phase||"")}catch{}' "$APP_DIR/.updates/worker-state.json" 2>/dev/null || true)"
-    error="$(node -e 'try{process.stdout.write(require(process.argv[1]).error||"")}catch{}' "$APP_DIR/.updates/worker-state.json" 2>/dev/null || true)"
+    error="$(node -e 'try{const x=require(process.argv[1]);if(Date.parse(x.errorAt||0)>=Number(process.argv[2])*1000)process.stdout.write(x.error||"")}catch{}' "$APP_DIR/.updates/status.json" "$start_epoch" 2>/dev/null || true)"
     if [[ "$installed" == "$remote" && "$new_pid" != "$old_pid" && "$new_pid" != "0" ]] && active; then
       ok "Обновление установлено, сервис снова работает."
       echo "Версия: $(version)"; echo "Коммит: ${remote:0:8}"; return 0
@@ -155,6 +156,9 @@ const dir=path.join(root,".updates"),saved=readJson(path.join(dir,"rollback.json
 if(!saved||!Array.isArray(saved.affected)||!Array.isArray(saved.existed))throw new Error("Файл отката повреждён");
 writeJson(path.join(dir,"transaction.json"),{...saved,pid:process.pid});
 recoverUpdate(root);fs.rmSync(path.join(dir,"rollback.json"),{force:true});
+const restored=readJson(path.join(dir,"installed.json"));
+const status=readJson(path.join(dir,"status.json"),{});
+writeJson(path.join(dir,"status.json"),{...status,installed:restored?.revision||null,updateAvailable:null,rolledBackAt:new Date().toISOString()});
 NODE
   then fail "Откат не выполнен. Сервис оставлен остановленным."; return 1; fi
   systemctl start "$SERVICE"; sleep 2
