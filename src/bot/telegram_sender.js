@@ -27,6 +27,7 @@ class TelegramSender {
     this.bot = new Telegraf(this.cfg.bot_token);
     this.onApi = onApi;
     this.awaiting = new Map();
+    this.uiMessages = new Map();
     this.manualPreviews = new Map();
     this.pollingTask = null;
     this.pollingAbort = null;
@@ -36,6 +37,15 @@ class TelegramSender {
       if (!this.isAllowed(ctx)) {
         if (ctx.callbackQuery) return ctx.answerCbQuery("Нет доступа.");
         return ctx.reply("Нет доступа.");
+      }
+      if (ctx.chat?.type === "private") {
+        const reply = ctx.reply.bind(ctx);
+        ctx.reply = async (text, options) => {
+          const message = await reply(text, options);
+          const auth = options?.reply_markup?.inline_keyboard?.flat().some(button => /^auth_/.test(button.callback_data || ""));
+          if (!auth && message?.message_id && !this.awaiting.get(ctx.chat.id)?.startsWith("editpost:") && ![...this.manualPreviews.values()].some(item => item.chat === ctx.chat.id && item.expires > Date.now() && item.messageId)) await this.rememberUi(ctx.chat.id, message.message_id);
+          return message;
+        };
       }
       return next();
     });
@@ -208,11 +218,30 @@ class TelegramSender {
     const options = {parse_mode:"HTML", ...this.menuKb()};
     return this.sendUi(chatId,text,options);
   }
-  sendUi(chatId,text,options) {
-    return sendWithEmoji((message,extra)=>this.bot.telegram.sendMessage(chatId,message,extra),text,options);
+  async removeUi(chatId, messageId) {
+    if (!messageId) return;
+    try {
+      await this.bot.telegram.deleteMessage(chatId, messageId);
+    } catch {
+      await this.bot.telegram.editMessageReplyMarkup(chatId, messageId, undefined, {inline_keyboard: []}).catch(() => {});
+    }
+  }
+  async rememberUi(chatId, messageId) {
+    const previous = this.uiMessages.get(chatId);
+    this.uiMessages.set(chatId, messageId);
+    if (previous && previous !== messageId) await this.removeUi(chatId, previous);
+  }
+  async discardCallback(ctx) {
+    await ctx.answerCbQuery().catch(() => {});
+    await this.removeUi(ctx.chat.id, ctx.callbackQuery?.message?.message_id);
+  }
+  async sendUi(chatId,text,options) {
+    const message = await sendWithEmoji((message,extra)=>this.bot.telegram.sendMessage(chatId,message,extra),text,options);
+    if (message?.message_id && Number(chatId) > 0) await this.rememberUi(chatId, message.message_id);
+    return message;
   }
   hasPendingPreviews() {
-    for(const [id,item] of this.manualPreviews){if(item.expires<Date.now()&&!item.busy)this.manualPreviews.delete(id);}
+    for(const [id,item] of this.manualPreviews){if(item.expires<Date.now()&&!item.busy){this.manualPreviews.delete(id);void this.removeUi(item.chat,item.messageId);}}
     return [...this.manualPreviews.values()].some(item=>!item.busy&&item.expires>Date.now());
   }
   async askRestart(ctx) {
@@ -234,7 +263,7 @@ class TelegramSender {
   }
   async channelDigestPage(ctx,page) {
     const selection=this.channelSelection;
-    if(!selection||selection.user!==String(ctx.from.id)||selection.expires<Date.now())return ctx.reply("Выбор устарел. Открой меню заново.");
+    if(!selection||selection.user!==String(ctx.from.id)||selection.expires<Date.now())return this.channelDigestMenu(ctx);
     const {id,channels}=selection;
     page=Math.max(0,Math.min(Math.ceil(channels.length/8)-1,page));
     const {channelTitle}=require("../services/telegram_source");
@@ -266,12 +295,14 @@ class TelegramSender {
     this.bot.action(/^cd_(pick|page)_([a-f0-9]{12})_(\d+)$/,async ctx=>{
       if(!this.isOperator(ctx))return ctx.answerCbQuery("Нет доступа.");
       const selection=this.channelSelection;
-      if(!selection||selection.id!==ctx.match[2]||selection.user!==String(ctx.from.id)||selection.expires<Date.now())return ctx.answerCbQuery("Выбор устарел.");
+      if(!selection||selection.id!==ctx.match[2]||selection.user!==String(ctx.from.id)||selection.expires<Date.now())return this.discardCallback(ctx);
       const index=Number(ctx.match[3]);
       await ctx.answerCbQuery();
       if(ctx.match[1]==="page")return this.channelDigestPage(ctx,index);
       const channel=selection.channels[index];
       if(!channel)return;
+      this.channelSelection=null;
+      await this.removeUi(ctx.chat.id,ctx.callbackQuery.message?.message_id);
       try {await ctx.reply("🔎 Получаю последние новости канала…");await this.showManualPreview(ctx,channel);}
       catch(error){await ctx.reply("⚠️ "+error.message);}
     });
@@ -327,7 +358,7 @@ class TelegramSender {
     this.bot.action(/^service_restart_yes_([a-f0-9]{16})$/,async ctx=>{
       if(!this.isOperator(ctx))return ctx.answerCbQuery("Нет доступа.");
       const pending=this.restartConfirmation;
-      if(!pending||pending.id!==ctx.match[1]||pending.user!==String(ctx.from.id)||pending.expires<Date.now())return ctx.answerCbQuery("Подтверждение истекло.");
+      if(!pending||pending.id!==ctx.match[1]||pending.user!==String(ctx.from.id)||pending.expires<Date.now())return this.discardCallback(ctx);
       this.restartConfirmation=null;
       await ctx.answerCbQuery();
       try {
@@ -384,7 +415,7 @@ class TelegramSender {
     this.bot.action(/^manual_edit_(media|button|link|preview|clear)_([a-f0-9]{16})$/,async ctx=>{
       if(!this.isOperator(ctx))return ctx.answerCbQuery("Нет доступа.");
       const preview=this.manualPreviews.get(ctx.match[2]);
-      if(!preview||preview.user!==String(ctx.from.id)||preview.chat!==ctx.chat.id||preview.busy||preview.expires<Date.now())return ctx.answerCbQuery("Предпросмотр истёк.");
+      if(!preview||preview.user!==String(ctx.from.id)||preview.chat!==ctx.chat.id||preview.busy||preview.expires<Date.now())return preview?.busy ? ctx.answerCbQuery() : this.discardCallback(ctx);
       await ctx.answerCbQuery();
       const mode=ctx.match[1];
       if(mode==="button"&&this.cfg.post_buttons_enabled===false)return ctx.reply("Кнопки отключены в веб-панели.");
@@ -398,10 +429,12 @@ class TelegramSender {
       const id = ctx.match[2];
       const preview = this.manualPreviews.get(id);
       if (!preview || preview.user !== String(ctx.from.id) || preview.chat !== ctx.chat.id || preview.expires < Date.now())
-        return ctx.answerCbQuery("Предпросмотр истёк или уже обработан.");
+        return this.discardCallback(ctx);
       if (preview.busy) return ctx.answerCbQuery("Публикация уже выполняется.");
       if (ctx.match[1] === "no") {
-        await this.onRejectPreview(preview.entry);
+        preview.busy = true;
+        try { await this.onRejectPreview(preview.entry); }
+        catch (error) { preview.busy = false; await ctx.answerCbQuery().catch(() => {}); return ctx.reply(error.message); }
         this.manualPreviews.delete(id);
         await ctx.answerCbQuery("Отменено");
         await ctx.editMessageText("❌ Новость отклонена. В следующих выпусках она не появится.").catch(()=>{});
@@ -720,7 +753,10 @@ class TelegramSender {
   }
   async showManualPreview(ctx, channel, manualText, media) {
     for (const [id, item] of this.manualPreviews) {
-      if (!item.busy && (item.expires < Date.now() || item.user === String(ctx.from.id))) this.manualPreviews.delete(id);
+      if (!item.busy && (item.expires < Date.now() || item.user === String(ctx.from.id))) {
+        this.manualPreviews.delete(id);
+        await this.removeUi(item.chat, item.messageId);
+      }
     }
     if (this.manualPreviews.size >= 100) throw new Error("Слишком много ожидающих публикаций.");
     const entry = await this.onPreview(channel,manualText);
@@ -731,13 +767,22 @@ class TelegramSender {
     if (!channels.length) return;
     const id = require("crypto").randomBytes(8).toString("hex");
     this.manualPreviews.set(id, {entry, user:String(ctx.from.id), chat:ctx.chat.id, expires:Date.now()+30*60000, busy:false});
-    await ctx.reply("📰 Опубликовать эту новость в подключённых Telegram-каналах ("+channels.length+")?", Markup.inlineKeyboard([
+    const confirmation = await ctx.reply("📰 Опубликовать эту новость в подключённых Telegram-каналах ("+channels.length+")?", Markup.inlineKeyboard([
       [Markup.button.callback("📎 Вложение","manual_edit_media_"+id),...(this.cfg.post_buttons_enabled!==false?[Markup.button.callback("🔗 Кнопка","manual_edit_button_"+id)]:[])],
       [Markup.button.callback("Ссылка в тексте","manual_edit_link_"+id)],
       [Markup.button.callback("🔎 Предпросмотр","manual_edit_preview_"+id),Markup.button.callback("Очистить","manual_edit_clear_"+id)],
       [Markup.button.callback("✅ Опубликовать", "manual_yes_"+id)],
       [Markup.button.callback("❌ Не публиковать", "manual_no_"+id)]
     ]));
+    const preview = this.manualPreviews.get(id);
+    preview.messageId = confirmation?.message_id;
+    const timer = setTimeout(() => {
+      const current = this.manualPreviews.get(id);
+      if (!current || current.busy) return;
+      this.manualPreviews.delete(id);
+      void this.removeUi(preview.chat, preview.messageId);
+    }, 30 * 60000);
+    timer.unref?.();
   }
   setPreviewHandler(fn, publish, channels, reject) {
     this.onPreview = fn;
