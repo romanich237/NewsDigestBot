@@ -46,7 +46,7 @@ function preserveSecrets(previous, incoming) {
   if (Array.isArray(incoming))
     return incoming.map((v, i) =>
       preserveSecrets(
-        v && typeof v === "object" && v.url
+        v && typeof v === "object" && v.key_id ? (previous || []).find(old=>old.key_id===v.key_id) : v && typeof v === "object" && v.url
           ? (previous || []).find(
               (old) => old.url === v.url && old.name === v.name,
             )
@@ -70,6 +70,8 @@ function preserveSecrets(previous, incoming) {
 }
 function validate(config, ready = false) {
   const errors = [];
+  function checkKeys(obj){if(!obj||typeof obj!=="object")return; if(Object.hasOwn(obj,"extra_keys")&&(!Array.isArray(obj.extra_keys)||obj.extra_keys.length>10||obj.extra_keys.some(x=>!x||typeof x.api_key!=="string"||!x.api_key.trim()||x.api_key.length>4096||/[\\r\\n]/.test(x.api_key))))errors.push("Дополнительные API-ключи: до 10 непустых ключей"); for(const v of Object.values(obj))checkKeys(v);}
+  checkKeys(config);
   const fail = (ok, text) => {
     if (!ok) errors.push(text);
   };

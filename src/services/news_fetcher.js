@@ -198,7 +198,7 @@ class NewsFetcher {
       }
       try {
         this.tracker?.trackHttp(p, `news.fetch.${category || "all"}`);
-        const r = await axios.get(endpoint, { params, timeout: 20000 });
+        const r = await require("./key_pool").withKeys(cfg, key=>{const next={...params};next[p==="newsapi"?"apiKey":p==="gnews"?"apikey":"access_key"]=key;return axios.get(endpoint,{params:next,timeout:20000,maxRedirects:0});});
         const body = r.data || {};
         const items = body.articles || body.results || body.data || [];
         out.push(

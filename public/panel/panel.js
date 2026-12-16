@@ -581,7 +581,14 @@ function zoneFromClock(clock,now=new Date(),preferred=[]) {
 
 function renderField(key, value, parts, parent) {
   const full = parts.join(".");
-  if (HIDDEN.has(full) || full === "digest.max_post_chars") return;
+  if (HIDDEN.has(full) || full === "digest.max_post_chars" || key==="extra_keys") return;
+  if(key==="api_key" && /^(custom|openai|gemini|backup_ai|news_sources)\./.test(full)) {
+    let owner=config;for(const part of parts.slice(0,-1))owner=owner[part];
+    const wrap=node("div",{class:"group"});wrap.append(node("h2",{},"Дополнительные API-ключи"),node("p",{class:"help"},"Резервные ключи используются при ошибке авторизации или квоты основного ключа."));
+    const list=owner.extra_keys||[];
+    list.forEach((item,i)=>{const row=node("div",{class:"array-item"}),input=node("input",{type:"password",autocomplete:"new-password",placeholder:"Ключ "+(i+2)}),remove=node("button",{type:"button",class:"secondary"},"Удалить");input.value=item.api_key||"";input.oninput=()=>{item.api_key=input.value.trim();markDirty();};remove.onclick=()=>{list.splice(i,1);markDirty();show(current);};row.append(input,remove);wrap.append(row);});
+    const add=node("button",{type:"button",class:"secondary"},"＋ Добавить API-ключ");add.disabled=list.length>=10;add.onclick=()=>{owner.extra_keys=list;list.push({key_id:crypto.randomUUID(),api_key:""});markDirty();show(current);};wrap.append(add);parent.append(wrap);
+  }
   let meta = META[key] || [
     "Дополнительный параметр",
     "Дополнительная настройка. Значение сохраняется в конфигурации сервера.",

@@ -36,7 +36,7 @@ async function currents(config,tracker) {
   const limit=Math.min(250,Number(quota?.requests)>0?Number(quota.requests):250);
   if((tracker?.quotaUsage("currents","day")||0)>=limit)return [];
   tracker?.trackHttp("currents","news.fetch");
-  const {data}=await axios.get("https://api.currentsapi.services/v1/latest-news",{...options,headers:{Authorization:"Bearer "+cfg.api_key},params:{language:cfg.language||"ru",page_size:Math.min(50,Math.max(1,Number(cfg.page_size)||20))}});
+  const {data}=await require("./key_pool").withKeys({...cfg,provider:"currents"},key=>axios.get("https://api.currentsapi.services/v1/latest-news",{...options,headers:{Authorization:"Bearer "+key},params:{language:cfg.language||"ru",page_size:Math.min(50,Math.max(1,Number(cfg.page_size)||20))}}));
   if(!Array.isArray(data?.news))return [];
   return data.news.filter(item=>item?.title&&validHttpUrl(item.url)&&Number.isFinite(Date.parse(item.published))).slice(0,Math.min(50,Number(cfg.page_size)||20)).map(item=>({title:String(item.title),description:String(item.description||""),url:item.url,publishedAt:new Date(item.published).toISOString(),source:new URL(item.url).hostname,sourceType:"currents"}));
 }

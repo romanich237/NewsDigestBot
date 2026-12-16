@@ -84,6 +84,9 @@ class LlmClient {
     throw last || new Error("Нет доступных моделей: проверь настройки или дождись окончания паузы");
   }
   async chatModel(cfg, messages, metrics, options={}) {
+    return require("./key_pool").withKeys(cfg,api_key=>this.chatSingleKey({...cfg,api_key},messages,metrics,options));
+  }
+  async chatSingleKey(cfg, messages, metrics, options={}) {
     if (!cfg.enabled) throw new Error("ИИ отключён");
     if (!cfg.api_key || /^YOUR_/.test(cfg.api_key)) throw new Error("Не задан API-ключ");
     if (!cfg.model || /^YOUR_/.test(cfg.model)) throw new Error("Не задана модель");
@@ -101,7 +104,7 @@ class LlmClient {
         headers: { Authorization: "Bearer " + cfg.api_key, "Content-Type": "application/json" }
       })).data;
     } catch (error) {
-      throw new Error("API: " + (error.response?.status ? "HTTP " + error.response.status : "сеть или таймаут") + ". Проверь ключ, модель, баланс и квоту.");
+      throw Object.assign(new Error("API: " + (error.response?.status ? "HTTP " + error.response.status : "сеть или таймаут") + ". Проверь ключ, модель, баланс и квоту."),{status:error.response?.status});
     }
     this.tracker?.trackLlm(cfg.provider || "custom", cfg.model, "generate", data.usage || { prompt_tokens: Buffer.byteLength(JSON.stringify(messages), 'utf8') + 256, completion_tokens: body[parameter] });
     if(metrics){
