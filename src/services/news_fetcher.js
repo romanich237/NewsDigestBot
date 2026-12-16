@@ -277,7 +277,7 @@ class NewsFetcher {
   async fetchTelegram(selectedChannel) {
     const settings = this.config.news_sources.telegram;
     if (!settings?.enabled && !selectedChannel) return [];
-    const configured = [...new Set((settings.channels || []).map(normalizeChannel))];
+    const configured = [...new Set((settings.channels || []).filter(x=>String(x||"").trim()).map(normalizeChannel))];
     const channels = selectedChannel ? configured.filter(x=>x===normalizeChannel(selectedChannel)) : configured;
     const out = [];
     // Limit parallel requests to avoid excessive traffic.
@@ -289,7 +289,7 @@ class NewsFetcher {
           if (!posts.length) console.warn("[TG SOURCE] @" + channel + ": нет доступных текстовых публикаций");
           return posts.filter(post => this.isAllowed(post));
         } catch (error) {
-          console.error("[TG SOURCE] @" + channel + ": " + (error.response?.status ? "HTTP " + error.response.status : "не удалось получить канал"));
+          console.error("[TG SOURCE] @" + channel + ": " + (error.response?.status ? "HTTP " + error.response.status : error.message || "не удалось получить канал"));
           return [];
         }
       }));

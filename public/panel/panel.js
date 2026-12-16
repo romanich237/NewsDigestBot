@@ -594,12 +594,47 @@ function renderField(key, value, parts, parent) {
   if(full==="news_sources.hacker_news.feed") meta=["Лента","Выбери тип новостей."];
   if(full==="news_sources.hacker_news.min_score") meta=["Минимальный рейтинг","Отсеивание материалов по числу голосов."];
   if(full==="news_sources.hacker_news.limit") meta=["Размер выборки","Число проверяемых материалов, от 1 до 50."];
-  if (full === "news_sources.telegram") meta = ["Telegram-каналы", "Сбор данных с публичных веб-страниц t.me/s без аккаунта и API-ключа."];
+  if (full === "news_sources.telegram") meta = ["Telegram-каналы", "Добавляй каждый канал отдельной строкой и проверяй, открыт ли он для публичного просмотра. Приватные каналы нельзя прочитать через публичную ленту t.me/s."];
   if (key === "type" && parts[0] === "news_sources")
     meta = [
       "Формат источника",
       "RSS — обычная новостная лента. JSON API — ответ сервера, для которого ниже задаются пути к списку новостей и его полям.",
     ];
+  if(full==="news_sources.telegram.channels"&&Array.isArray(value)) {
+    const wrap=node("div",{class:"group"});
+    wrap.append(node("h2",{},"Telegram-каналы"),node("p",{class:"help"},"Каждый канал — отдельная строка. Поддерживаются @username и ссылки https://t.me/username. Нажми «Проверить», чтобы определить публичный или приватный канал."));
+    if(!value.length)wrap.append(node("p",{class:"empty"},"Каналы ещё не добавлены."));
+    value.forEach((channel,index)=>{
+      const box=node("div",{class:"array-item"});
+      const heading=node("div",{class:"item-heading"});
+      heading.append(node("h2",{},"Канал "+(index+1)));
+      const remove=node("button",{type:"button",class:"secondary remove"},"Удалить");
+      remove.onclick=()=>{value.splice(index,1);markDirty();show(current);};
+      heading.append(remove);box.append(heading);
+      const input=node("input",{type:"text",autocomplete:"off",placeholder:"@username или https://t.me/username"});
+      input.value=channel||"";
+      input.oninput=()=>{value[index]=input.value.trim();markDirty();};
+      const controls=node("div",{class:"actions"});
+      const check=node("button",{type:"button",class:"secondary"},"Проверить канал");
+      const status=node("p",{class:"help"},"Статус не проверен.");
+      check.onclick=async()=>{
+        const candidate=input.value.trim();
+        if(!candidate){status.textContent="Сначала укажи канал.";return;}
+        check.disabled=true;check.textContent="Проверяем…";status.textContent="Проверяем публичность и доступность Telegram…";
+        try{
+          const result=await api("/api/test/telegram-channel",{config,channel:candidate});
+          status.textContent=(result.isPrivate?"🔒 Приватный канал. ":"🌐 Публичный канал. ")+(result.title?result.title+" — ":"")+result.message+(Number.isInteger(result.textPosts)?" Текстовых постов: "+result.textPosts+".":"")+(result.botMember===true?" Бот добавлен в канал.":result.botMember===false?" Бот не добавлен в канал (для публичного парсинга это не требуется).":"");
+          status.classList.toggle("invalid",!!result.isPrivate||!result.ok);
+          status.classList.toggle("valid",!!result.ok&&!result.isPrivate);
+        }catch(error){status.textContent="⚠️ "+error.message;status.classList.add("invalid");}
+        finally{check.disabled=false;check.textContent="Проверить канал";}
+      };
+      controls.append(check);box.append(input,controls,status);wrap.append(box);
+    });
+    const add=node("button",{type:"button",class:"secondary"},"＋ Добавить канал");
+    add.onclick=()=>{value.push("");markDirty();show(current);};
+    wrap.append(add);parent.append(wrap);return;
+  }
   if (
     Array.isArray(value) &&
     ((value[0] && typeof value[0] === "object") ||

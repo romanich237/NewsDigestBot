@@ -230,6 +230,13 @@ function createWebServer(context) {
           revision: revision(),
         });
       }
+      if (url.pathname === "/api/test/telegram-channel" && req.method === "POST") {
+        rateLimitTest(tests, token);
+        const data = await body(req, 16 * 1024);
+        const next = preserveSecrets(config, data.config || {});
+        const result = await require("../services/telegram_source").inspectChannel(data.channel,next.telegram?.bot_token);
+        return send(200,result);
+      }
       if (url.pathname === "/api/test/telegram" && req.method === "POST") {
         rateLimitTest(tests, token);
         const data = await body(req, 16 * 1024);

@@ -254,11 +254,11 @@ function validate(config, ready = false) {
     fail(typeof tgSources.enabled === "boolean", "Telegram-источники: выбери да или нет");
     fail(Array.isArray(tgSources.channels) && tgSources.channels.length <= 30, "Telegram: укажи не более 30 каналов");
     if (Array.isArray(tgSources.channels)) {
-      for (const channel of tgSources.channels) {
+      for (const channel of tgSources.channels.filter(x=>String(x||"").trim())) {
         try { normalizeChannel(channel); }
         catch { errors.push("Telegram: неверный адрес публичного канала"); }
       }
-      if (tgSources.enabled) fail(tgSources.channels.length > 0, "Telegram: добавь хотя бы один канал");
+      if (tgSources.enabled) fail(tgSources.channels.some(x=>String(x||"").trim()), "Telegram: добавь хотя бы один канал");
     }
     number(tgSources.max_posts, 1, 20, "Telegram: публикаций на канал");
     number(tgSources.timeout_ms, 1000, 30000, "Telegram: таймаут");
