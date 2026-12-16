@@ -37,6 +37,8 @@ function createWebServer(context) {
   const { config, apply, status, runNow, report, twoFactor, botUsername, notifyLogin } = context;
   const root = context.root || path.resolve(__dirname, "../..");
   const publicDir = path.join(root, "public/panel");
+  const assistantHistory=require("../assistant/history").createHistory(root);
+  let assistantBusy=false;
   const sessionFile = path.join(root, "data", "web-sessions.json");
   const sessions = new Map();
   try {
@@ -194,11 +196,21 @@ function createWebServer(context) {
             "news_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0",
         });
       }
+      if (url.pathname === "/api/assistant/history" && req.method === "GET")
+        return send(200,{history:assistantHistory.read()});
+      if (url.pathname === "/api/assistant/history/clear" && req.method === "POST") {
+        if(assistantBusy)return send(409,{error:"Дождись ответа ассистента"});
+        assistantHistory.clear();
+        return send(200,{ok:true});
+      }
       if (url.pathname === "/api/assistant" && req.method === "POST") {
+        if(assistantBusy)return send(409,{error:"Ассистент уже отвечает"});
+        assistantBusy=true;
+        try {
         rateLimitTest(tests, token);
         const data = await body(req);
         if (data.revision !== revision()) return send(409,{error:"Настройки изменились. Обнови страницу."});
-        const result = await require("../assistant/agent").propose(config,context.assistantLlm?.(),data.message,data.history);
+        const result = await require("../assistant/agent").propose(config,context.assistantLlm?.(),data.message,assistantHistory.read().slice(-4));
         const next=structuredClone(config);
         for(const change of result.changes) {
           const keys=change.path.split(".");
@@ -208,7 +220,9 @@ function createWebServer(context) {
         }
         const errors=validate(next,false);
         if(errors.length)return send(400,{error:"Предложение ИИ не прошло проверку",errors});
+        assistantHistory.append({role:"user",content:data.message},{role:"assistant",content:result.reply,metrics:result.metrics});
         return send(200,result);
+        } finally { assistantBusy=false; }
       }
       if (url.pathname === "/api/config" && req.method === "GET")
         return send(200, { ...settings(), csrf: session.csrf });
