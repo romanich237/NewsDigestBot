@@ -378,10 +378,11 @@ class TelegramSender {
       if(!preview||preview.user!==String(ctx.from.id)||preview.chat!==ctx.chat.id||preview.busy||preview.expires<Date.now())return ctx.answerCbQuery("Предпросмотр истёк.");
       await ctx.answerCbQuery();
       const mode=ctx.match[1];
+      if(mode==="button"&&this.cfg.post_buttons_enabled===false)return ctx.reply("Кнопки отключены в веб-панели.");
       if(mode==="preview")return require("../services/manual_post").sendManual(this.bot.telegram,ctx.chat.id,this.formatSingle(preview.entry,1),preview.entry,this.config);
       if(mode==="clear"){delete preview.entry.media;delete preview.entry.buttons;delete preview.entry.links;return ctx.reply("Вложения и ссылки удалены.");}
       this.awaiting.set(ctx.chat.id,"editpost:"+mode+":"+ctx.match[2]);
-      return ctx.reply({media:"Отправь фото, видео или документ.",button:"Название | https://ссылка | цвет (обычный, синий, зелёный, красный)",link:"Текст ссылки | https://ссылка"}[mode]);
+      return ctx.reply({media:"Отправь фото, видео или документ.",button:"Название | https://ссылка | цвет (бесцветный, синий, зелёный, красный)",link:"Текст ссылки | https://ссылка"}[mode]);
     });
     this.bot.action(/^manual_(yes|no)_([a-f0-9]{16})$/, async ctx => {
       if (ctx.chat?.type !== "private") return ctx.answerCbQuery("Нет доступа.");
@@ -524,7 +525,9 @@ class TelegramSender {
       if (!mode) return;
       if(!this.isOperator(ctx))return;
       if(typeof mode==="string"&&mode.startsWith("editpost:")) {
-        const [,kind,id]=mode.split(":");const preview=this.manualPreviews.get(id);
+        const [,kind,id]=mode.split(":");
+        if(kind==="button"&&this.cfg.post_buttons_enabled===false){this.awaiting.delete(ctx.chat.id);return ctx.reply("Кнопки отключены в веб-панели.");}
+        const preview=this.manualPreviews.get(id);
         if(!preview||preview.user!==String(ctx.from.id)||preview.busy||preview.expires<Date.now()){this.awaiting.delete(ctx.chat.id);return ctx.reply("Предпросмотр истёк.");}
         const helper=require("../services/manual_post");
         try {
@@ -718,7 +721,7 @@ class TelegramSender {
     const id = require("crypto").randomBytes(8).toString("hex");
     this.manualPreviews.set(id, {entry, user:String(ctx.from.id), chat:ctx.chat.id, expires:Date.now()+30*60000, busy:false});
     await ctx.reply("📰 Опубликовать эту новость в подключённых Telegram-каналах ("+channels.length+")?", Markup.inlineKeyboard([
-      [Markup.button.callback("📎 Вложение","manual_edit_media_"+id),Markup.button.callback("🔗 Кнопка","manual_edit_button_"+id)],
+      [Markup.button.callback("📎 Вложение","manual_edit_media_"+id),...(this.cfg.post_buttons_enabled!==false?[Markup.button.callback("🔗 Кнопка","manual_edit_button_"+id)]:[])],
       [Markup.button.callback("Ссылка в тексте","manual_edit_link_"+id)],
       [Markup.button.callback("🔎 Предпросмотр","manual_edit_preview_"+id),Markup.button.callback("Очистить","manual_edit_clear_"+id)],
       [Markup.button.callback("✅ Опубликовать", "manual_yes_"+id)],

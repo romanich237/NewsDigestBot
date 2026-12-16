@@ -7,6 +7,7 @@ module.exports = () => ({
     "disable_web_page_preview": false,
     "footer_text": "",
     "interactive_enabled": false,
+    "post_buttons_enabled": true,
     "max_post_chars": 4096
   },
   "news_sources": {

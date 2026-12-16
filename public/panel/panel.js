@@ -203,6 +203,7 @@ const META = {
   google_news: ["Google News", "Поиск новостей через неофициальные RSS-ленты."],
   queries: ["Поисковые запросы", "Например кибербезопасность или искусственный интеллект. По одному на строку."],
   limit: ["Публикаций на источник", "От 1 до 50."],
+  post_buttons_enabled: ["Кнопки под публикациями","Разрешает добавлять кнопки со ссылками при ручном редактировании новости в Telegram."],
   max_post_chars: ["Лимит символов поста", "0 — без дополнительного ограничения. 100–4096 — максимум видимых символов сообщения, включая подпись и источник."],
   rss_feeds: [
     "RSS-ленты",
@@ -929,7 +930,7 @@ const setupHints = [
   "Готовые RSS-ленты уже добавлены. Можно сразу запустить бота или подключить другие источники."
 ];
 const basicFields = {
-  telegram:["bot_token","allowed_user_ids","targets","footer_text","max_post_chars"],
+  telegram:["bot_token","allowed_user_ids","targets","footer_text","max_post_chars","post_buttons_enabled"],
   custom:["base_url","api_key","model","enabled"],
   openai:["api_key","model"],gemini:["api_key","model"],ai:["provider","web_search","format"],
   digest:["mode","items_count","russia_focused","international","keywords","exclude_keywords"],

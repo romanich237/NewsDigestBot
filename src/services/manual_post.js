@@ -12,9 +12,9 @@ function parseLink(text,button=true) {
   let url;
   try{url=new URL(parts[1]);}catch{throw Error("Некорректная ссылка.");}
   if(!["https:","http:"].includes(url.protocol)||url.username||url.password||url.href.length>2048)throw Error("Допустимы только HTTP/HTTPS ссылки без логина и пароля.");
-  const styles={"обычный":"","синий":"primary","зелёный":"success","зеленый":"success","красный":"danger"};
+  const styles={"обычный":"","бесцветный":"","бесцветная":"","без цвета":"","синий":"primary","зелёный":"success","зеленый":"success","красный":"danger"};
   const color=parts[2]?.toLowerCase();
-  if(button&&!Object.hasOwn(styles,color))throw Error("Цвет: обычный, синий, зелёный или красный.");
+  if(button&&!Object.hasOwn(styles,color))throw Error("Цвет: бесцветный, синий, зелёный или красный.");
   return {text:parts[0],url:url.href,...(button&&styles[color]?{style:styles[color]}:{})};
 }
 function withLinks(html,entry,config) {
@@ -27,7 +27,7 @@ function withLinks(html,entry,config) {
 }
 async function sendManual(telegram,chatId,html,entry,config) {
   html=withLinks(html,entry,config);
-  const keyboard=entry.buttons?.length?{inline_keyboard:entry.buttons.map(x=>[x])}:undefined;
+  const keyboard=config.telegram.post_buttons_enabled!==false&&entry.buttons?.length?{inline_keyboard:entry.buttons.map(x=>[x])}:undefined;
   if(entry.media) {
     const method={photo:"sendPhoto",video:"sendVideo",document:"sendDocument"}[entry.media.type];
     if(visibleLength(html)<=1024&&config.telegram.output_format!=="rich_html") {
