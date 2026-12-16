@@ -37,7 +37,34 @@ function createWebServer(context) {
   const { config, apply, status, runNow, report, twoFactor, botUsername, notifyLogin } = context;
   const root = context.root || path.resolve(__dirname, "../..");
   const publicDir = path.join(root, "public/panel");
+  const sessionFile = path.join(root, "data", "web-sessions.json");
   const sessions = new Map();
+  try {
+    const saved = JSON.parse(fs.readFileSync(sessionFile, "utf8"));
+    if (Array.isArray(saved)) {
+      for (const entry of saved.slice(-100)) {
+        if (!Array.isArray(entry)) continue;
+        const [key, value] = entry;
+        if (/^[a-f0-9]{64}$/.test(key) && value &&
+            Number.isFinite(value.until) && value.until > Date.now() &&
+            /^[a-f0-9]{48}$/.test(value.csrf) &&
+            /^[a-f0-9]{64}$/.test(value.password)) sessions.set(key, value);
+      }
+    }
+  } catch (error) {
+    if (error.code !== "ENOENT") console.warn("[SESSION]", error.message);
+  }
+  sessions.persist = () => {
+    const temporary = sessionFile + "." + crypto.randomBytes(8).toString("hex") + ".tmp";
+    try {
+      fs.mkdirSync(path.dirname(sessionFile), {recursive:true, mode:0o700});
+      fs.writeFileSync(temporary, JSON.stringify([...sessions]), {mode:0o600, flag:"wx"});
+      fs.renameSync(temporary, sessionFile);
+    } catch (error) {
+      try { fs.unlinkSync(temporary); } catch {}
+      throw error;
+    }
+  };
   const attempts = new Map();
   const tests = new Map();
   const limits=new Map();
@@ -153,7 +180,7 @@ function createWebServer(context) {
         session.until < Date.now() ||
         session.password !== digest(JSON.stringify([config.web.password,config.web.telegram_2fa,config.telegram.allowed_user_ids,config.telegram.bot_token])).toString("hex")
       ) {
-        if (token) sessions.delete(sessionKey);
+        if (token && sessions.delete(sessionKey)) sessions.persist();
         return send(401, { error: "Войди в панель" });
       }
       if (req.method === "POST" && req.headers["x-csrf-token"] !== session.csrf)
@@ -161,6 +188,7 @@ function createWebServer(context) {
 
       if (url.pathname === "/api/logout" && req.method === "POST") {
         sessions.delete(sessionKey);
+        sessions.persist();
         return send(200, { ok: true }, undefined, {
           "Set-Cookie":
             "news_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0",
@@ -215,7 +243,11 @@ function createWebServer(context) {
         const result = await apply(next);
         const fingerprint = digest(JSON.stringify([config.web.password,config.web.telegram_2fa,config.telegram.allowed_user_ids,config.telegram.bot_token])).toString("hex");
         const reauth = fingerprint !== previousPassword;
-        if (reauth && initialSetup && !config.web.telegram_2fa && config.web.password === oldPanelPassword) session.password = fingerprint;
+        if (reauth) {
+          if (initialSetup && !config.web.telegram_2fa && config.web.password === oldPanelPassword) session.password = fingerprint;
+          for (const [key, value] of sessions) if (value.password !== fingerprint) sessions.delete(key);
+          sessions.persist();
+        }
         const message =
           data.activate === true
             ? "Настройки сохранены и применены."
@@ -356,6 +388,7 @@ function issueSession(req,send,config,sessions){
     csrf,
     password: digest(JSON.stringify([config.web.password,config.web.telegram_2fa,config.telegram.allowed_user_ids,config.telegram.bot_token])).toString("hex"),
   });
+  sessions.persist();
   const secure =
     secureRequest(req);
   return send(200, { ok: true, csrf }, undefined, {
