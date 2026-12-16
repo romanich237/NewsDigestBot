@@ -69,6 +69,11 @@ const dir=path.join(root,".updates");
 writeJson(path.join(dir,"force.json"),{revision,requestedAt:new Date().toISOString(),source:"manager.sh"});
 writeJson(path.join(dir,"wake.json"),{requestedAt:Date.now(),source:"manager.sh"});
 NODE
+  # If the periodic updater worker has not started yet, start the same worker now.
+  if [[ ! -d "$APP_DIR/.updates/worker.lock" ]]; then
+    mkdir -p "$APP_DIR/logs"
+    runuser -u "$APP_USER" -- env NEWS_UPDATER_CAN_RESTART=1 node "$APP_DIR/src/updater.js" >> "$APP_DIR/logs/manager-updater.log" 2>&1 &
+  fi
   echo "Ожидаю завершения текущих задач и перезапуска..."
   for ((i=0;i<900;i++)); do
     installed="$(node -e 'try{process.stdout.write(require(process.argv[1]).revision||"")}catch{}' "$APP_DIR/.updates/installed.json" 2>/dev/null || true)"
@@ -110,7 +115,7 @@ show_status(){
 const fs=require("fs");try{const x=JSON.parse(fs.readFileSync(process.argv[2],"utf8"));console.log("Обновлятор:   "+(x.phase||"неизвестно"));if(x.error)console.log("Ошибка:       "+x.error)}catch{}
 NODE
   fi
-  line; systemctl status "$SERVICE" --no-pager -l | head -n 18
+  line; systemctl status "$SERVICE" --no-pager -l | head -n 18 || true
 }
 show_logs(){ journalctl -u "$SERVICE" -n 100 --no-pager; }
 follow_logs(){ echo "Для выхода нажми Ctrl+C"; journalctl -u "$SERVICE" -f; }
