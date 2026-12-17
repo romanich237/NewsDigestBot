@@ -40,10 +40,11 @@ class DigestGenerator{
     }
     return output;
   }
-  async fitEntry(entry) {
+  async fitEntry(entry, {manual=false}={}) {
+    this.lastFitError=null;
     const fitted = await this.fitLength(entry);
-    if (!fitted) { console.warn("[NEWS LENGTH] Не удалось уложить новость в лимит:", newsBudget(this.config)); return null; }
-    if (!await this.review(fitted)) { console.warn("[NEWS REVIEW] Новость не прошла редакционную проверку"); return null; }
+    if (!fitted) { this.lastFitError="length"; console.warn("[NEWS LENGTH] Не удалось уложить новость в лимит:", newsBudget(this.config)); return null; }
+    if (!await this.review(fitted,{manual})) { this.lastFitError="review"; console.warn("[NEWS REVIEW] Новость не прошла редакционную проверку"); return null; }
     return fitted;
   }
   async fitLength(entry) {
@@ -86,9 +87,9 @@ class DigestGenerator{
     }
     return null;
   }
-  async review(entry) {
+  async review(entry,{manual=false}={}) {
     const cfg=this.config.digest;
-    const countries=cfg.countries??["Россия"];
+    const countries=manual?[]:(cfg.countries??["Россия"]);
     const restricted=countries.length>0||cfg.audience_region!=="global"||cfg.audience_age==="family"||cfg.moderation_topics?.length;
     if(!cfg.quality_review&&!restricted)return true;
     if(!this.llm||this.calls>=(cfg.max_llm_calls_per_run||8))return false;

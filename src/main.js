@@ -202,8 +202,8 @@ async function main() {
       if(manualText) {
         const title=Array.from(manualText.split(/\n/).find(x=>x.trim())||manualText).slice(0,160).join('');
         const item={title,description:manualText,source:'Ручная новость',sourceType:'telegram',url:'manual:'+require('crypto').createHash('sha256').update(manualText).digest('hex'),publishedAt:new Date().toISOString()};
-        const entry=await manualGenerator.fitEntry(await manualGenerator.generateManual(item));
-        if(!entry)throw new Error('Не удалось подготовить новость в заданном лимите.');
+        const entry=await manualGenerator.fitEntry(await manualGenerator.generateManual(item),{manual:true});
+        if(!entry)throw new Error(manualGenerator.lastFitError==="review"?"Новость не прошла редакционную проверку. Проверь ограничения аудитории и доступность ИИ.":"Не удалось уложить новость в лимит символов с учётом подписи. Попробуй увеличить лимит в панели.");
         return entry;
       }
       const all = channel
