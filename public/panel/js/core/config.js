@@ -59,3 +59,27 @@ async function save(activate) {
     }
   }
 }
+
+const portableSections=["digest","schedule","images","ai","monitoring"];
+function portableSettings(source){
+  const out={};
+  for(const key of portableSections){
+    if(!source[key])continue;
+    out[key]={};
+    for(const [name,value] of Object.entries(source[key])){
+      if(/key|token|password|secret|authorization/i.test(name)&&!["keywords","exclude_keywords","urgent_keywords"].includes(name))continue;
+      if(value===null||["string","number","boolean"].includes(typeof value)||Array.isArray(value)&&value.every(x=>typeof x==="string"))out[key][name]=value;
+    }
+  }
+  return out;
+}
+function renderSettingsTransfer(parent){
+  const group=node("div",{class:"group"});
+  const exp=node("button",{type:"button",class:"secondary"},"Экспорт настроек");
+  const imp=node("button",{type:"button",class:"secondary"},"Импорт настроек");
+  const file=node("input",{type:"file",accept:".json,application/json"});file.hidden=true;
+  exp.onclick=()=>{const blob=new Blob([JSON.stringify({format:"news-digest-settings",version:1,settings:portableSettings(config)},null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="news-digest-settings.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+  imp.onclick=()=>file.click();
+  file.onchange=async()=>{try{const selected=file.files[0];if(!selected)return;if(selected.size>1000000)throw Error("Файл слишком большой");const data=JSON.parse(await selected.text());if(data.format!=="news-digest-settings"||data.version!==1||!data.settings)throw Error("Неверный формат настроек");const incoming=portableSettings(data.settings);if(!confirm("Импортировать настройки? Токены и пароли не изменятся."))return;for(const [section,values] of Object.entries(incoming))for(const [key,value] of Object.entries(values)){if(Object.hasOwn(config[section]||{},key)&&key!=="__proto__"&&key!=="constructor"&&key!=="prototype")setValue([section,key],value);}show(current);message("Настройки импортированы. Проверь и примени изменения.");}catch(error){message(error.message,true);}finally{file.value="";}};
+  group.append(node("h2",{},"Импорт и экспорт"),node("p",{class:"help"},"Перенос параметров дайджеста, расписания и ИИ без ключей и паролей."),exp,imp,file);parent.append(group);
+}

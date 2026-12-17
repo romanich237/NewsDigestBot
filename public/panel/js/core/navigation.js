@@ -120,6 +120,7 @@ function show(name) {
     );
     $("fields").append(sourceGroup);
   }
+  if(name==="web"&&!setupRequired)renderSettingsTransfer($("fields"));
   if (name === "ai") {
     const test = node(
       "button",

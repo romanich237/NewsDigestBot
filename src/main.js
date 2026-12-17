@@ -256,6 +256,32 @@ async function main() {
       return {sent, failed:failures.length};
     } finally { manualBusy=false; activeRuns--; await maybeRunPendingRestart(); }
   }
+  let urgentBusy=false;
+  async function checkUrgent(){
+    const settings=config.schedule;
+    const keywords=(settings.urgent_keywords||[]).map(x=>String(x).trim().toLowerCase()).filter(Boolean);
+    if(!settings.urgent_enabled||!keywords.length||urgentBusy||activeRuns||!ready||paused||applying||shutting||restarting||restartQueued()||!manualChannels().length)return;
+    if(!settings.urgent_ignore_quiet&&quietNow(settings,Date.now()))return;
+    urgentBusy=true;
+    let entry;
+    activeRuns++;
+    try{
+      const all=await fetcher.fetchAll(true);
+      const recent=all.filter(x=>Date.parse(x.publishedAt)>Date.now()-3600000&&keywords.some(k=>(x.title+" "+(x.description||"")).toLowerCase().includes(k)));
+      const fresh=db.filterUnpublished(recent,config.digest.dedup_similarity||0.86,jaccard,config.digest.memory_days||30,true);
+      if(fresh.length){
+        const worker=new DigestGenerator(config,generator.llm);
+        const item=(await fetcher.enrichArticles(fresh.slice(0,1)))[0];
+        if(item)entry=await worker.fitEntry(await worker.generateOne(item));
+      }
+    }catch(error){console.warn("[URGENT]",error.message);}
+    finally{activeRuns--;}
+    try{if(entry&&!activeRuns&&!paused&&!shutting&&!restarting&&!restartQueued())await publishPreview(entry);}
+    catch(error){console.warn("[URGENT]",error.message);}
+    finally{urgentBusy=false;}
+  }
+  const urgentTimer=setInterval(()=>void checkUrgent(),5*60000);
+  urgentTimer.unref?.();
   async function runScheduled() {
     if(quietNow(config.schedule,Date.now()))return;
     for (const id of targetIds()) {

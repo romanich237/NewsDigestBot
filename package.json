@@ -1,6 +1,6 @@
 {
   "name": "news-digest-bot",
-  "version": "2.5.2",
+  "version": "2.6.0",
   "description": "Telegram news digests with custom AI APIs and rich formatting.",
   "main": "src/main.js",
   "type": "commonjs",

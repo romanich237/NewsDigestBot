@@ -156,6 +156,9 @@ module.exports = () => ({
     "interval_max_minutes": 60,
     "post_interval_min_minutes": 0,
     "post_interval_max_minutes": 0,
+    "urgent_enabled": false,
+    "urgent_keywords": [],
+    "urgent_ignore_quiet": false,
     "quiet_enabled": false,
     "quiet_start": "23:00",
     "quiet_end": "08:00"
