@@ -236,3 +236,10 @@ body.assistant-page .assistant-composer { margin-top:auto; position:sticky; bott
 .assistant-page .assistant-composer button { margin:0; }
 
 .model-rows{display:grid;gap:8px;margin:8px 0}.model-row{display:grid;grid-template-columns:minmax(0,1fr) 44px 44px;gap:6px;align-items:center}.model-row input{min-width:0;width:100%;box-sizing:border-box}.model-row button{padding:0;min-height:44px}.model-results{display:grid;gap:8px;margin-top:8px}.model-catalog{display:grid;gap:4px;max-height:300px;overflow:auto;overscroll-behavior:contain}.model-catalog .check-option{display:flex;align-items:center;gap:10px;min-height:44px}.model-catalog .check-option span{min-width:0;overflow-wrap:anywhere}.model-catalog input[type=checkbox]{flex:0 0 auto;width:18px;height:18px}
+
+/* Settings use spacing rather than repeated horizontal rules. */
+#editor .field{border-bottom:0;padding:12px 0}
+#editor .group .group{border-top:0;margin-top:16px;padding-top:8px}
+#editor .optional-content,#editor .source-setting{border-top:0}
+#editor .field:empty,#editor .group:empty,#editor .source-setting:empty,#editor .optional-content:empty{display:none}
+#editor .group > .field:last-child{padding-bottom:0}
