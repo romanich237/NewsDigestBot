@@ -90,7 +90,7 @@ function limitPost(html, maximum) {
 function telegramLimit(config) {
   return Math.max(100, Math.min(4096, Number(config.telegram?.max_post_chars || config.digest?.max_post_chars || 4096)));
 }
-async function sendFormatted(telegram, chatId, html, config, convertEmoji=true, replyMarkup) {
+async function sendFormatted(telegram, chatId, html, config, convertEmoji=true, replyMarkup, replyTo) {
   if (visibleLength(html) > telegramLimit(config)) throw new Error("Новость превышает лимит Telegram. Публикация отменена без обрезки текста.");
   const originalHtml=html;
   const converted=convertEmoji?premiumHtml(html):html;
@@ -118,6 +118,7 @@ async function sendFormatted(telegram, chatId, html, config, convertEmoji=true, 
       chat_id: chatId,
       rich_message: { html },
       reply_markup: replyMarkup,
+      ...(replyTo?{reply_parameters:{message_id:replyTo}}:{}),
     });
   if (visibleLength(html) > 4096)
     throw new Error(
@@ -126,10 +127,11 @@ async function sendFormatted(telegram, chatId, html, config, convertEmoji=true, 
   return await telegram.sendMessage(chatId, html, {
     parse_mode: "HTML",
     reply_markup: replyMarkup,
+      ...(replyTo?{reply_parameters:{message_id:replyTo}}:{}),
     disable_web_page_preview: !!config.telegram?.disable_web_page_preview,
   });
   } catch(error) {
-    if(convertEmoji && converted!==originalHtml && error.response?.error_code===400) return sendFormatted(telegram,chatId,originalHtml,config,false,replyMarkup);
+    if(convertEmoji && converted!==originalHtml && error.response?.error_code===400) return sendFormatted(telegram,chatId,originalHtml,config,false,replyMarkup,replyTo);
     throw error;
   }
 }

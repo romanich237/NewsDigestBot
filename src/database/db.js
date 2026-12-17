@@ -15,6 +15,12 @@ class AppDatabase {
 
   migrate() {
     this.db.exec(`
+      CREATE TABLE IF NOT EXISTS event_posts (
+        chat_id TEXT NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL, description TEXT NOT NULL,
+        message_id INTEGER NOT NULL, root_id INTEGER NOT NULL, created_at INTEGER NOT NULL,
+        PRIMARY KEY(chat_id,url)
+      );
+      CREATE INDEX IF NOT EXISTS idx_event_posts_date ON event_posts(chat_id,created_at);
       CREATE TABLE IF NOT EXISTS model_health (
         model_key TEXT PRIMARY KEY, state TEXT NOT NULL
       );
@@ -79,6 +85,13 @@ class AppDatabase {
     `);
   }
 
+  eventHistory(chatId){
+    return this.db.prepare("SELECT url,title,description,root_id AS message_id,root_id FROM event_posts WHERE chat_id=? AND created_at>? ORDER BY created_at DESC LIMIT 40").all(String(chatId),Date.now()-7*86400000);
+  }
+  rememberEvent(chatId,entry,messageId){
+    if(!Number.isInteger(messageId)||!entry.item.url)return;
+    this.db.prepare("INSERT OR IGNORE INTO event_posts VALUES(?,?,?,?,?,?,?)").run(String(chatId),entry.item.url,entry.title,String(entry.summary||"").slice(0,1800),messageId,entry.item.eventRoot||messageId,Date.now());
+  }
   modelHealth(key) {
     const row=this.db.prepare("SELECT state FROM model_health WHERE model_key=?").get(key);
     return row ? JSON.parse(row.state) : null;
@@ -105,6 +118,7 @@ class AppDatabase {
   cleanup(days) {
     this.db.transaction(() => {
       this.prunePublished(days);
+      this.db.prepare('DELETE FROM event_posts WHERE created_at<?').run(Date.now()-Math.max(7,days)*86400000);
       this.db.prepare("DELETE FROM preview_news WHERE seen_at < ?").run(Date.now()-days*86400000);
       this.db.prepare('DELETE FROM article_cache WHERE expires_at<=?').run(Date.now());
       this.db.prepare('DELETE FROM article_cache WHERE url IN (SELECT url FROM article_cache ORDER BY expires_at DESC LIMIT -1 OFFSET 2000)').run();

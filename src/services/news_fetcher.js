@@ -348,6 +348,41 @@ class NewsFetcher {
       return [];
     }
   }
+  async fetchRssHub(){
+    const cfg=this.config.news_sources.rsshub;
+    if(!cfg?.enabled)return [];
+    const out=[];
+    for(const route of (cfg.routes||[]).slice(0,20)){
+      try{
+        const base=new URL(cfg.base_url);
+        if(!["https:","http:"].includes(base.protocol)||!/^\/[a-zA-Z0-9]/.test(route)||route.startsWith("//"))continue;
+        const url=new URL(route,base);
+        if(url.origin!==base.origin)continue;
+        const feed=await this.fetchRssUrl(url.href);
+        for(const item of feed.items||[]){const n=this.normalize(item,feed.title,{sourceType:"rsshub"});if(this.isAllowed(n))out.push(n);}
+      }catch(error){console.warn("[RSSHUB]",error.message);}
+    }
+    return out;
+  }
+  async fetchVk(){
+    const cfg=this.config.news_sources.vk;
+    if(!cfg?.enabled||!cfg.api_key)return [];
+    const out=[];
+    for(const group of (cfg.groups||[]).slice(0,20)){
+      try{
+        const name=String(group).trim().replace(/^https?:\/\/vk\.com\//i,"").replace(/\/$/,"");
+        const owner=/^(?:club|public)?\d+$/.test(name)?{owner_id:-Number(name.replace(/^(club|public)/,""))}:{domain:name};
+        const response=await axios.post("https://api.vk.com/method/wall.get",new URLSearchParams({...owner,count:"20",filter:"owner",v:"5.199",access_token:cfg.api_key}),{timeout:15000,maxRedirects:0});
+        if(response.data.error)throw Error("VK API "+response.data.error.error_code);
+        for(const post of response.data.response?.items||[]){
+          if(!post.text||post.marked_as_ads)continue;
+          const n=this.normalize({title:post.text.split("\n")[0].slice(0,180),description:post.text,url:"https://vk.com/wall"+post.owner_id+"_"+post.id,publishedAt:new Date(post.date*1000).toISOString()},"VK "+name,{sourceType:"vk"});
+          if(this.isAllowed(n))out.push(n);
+        }
+      }catch(error){console.warn("[VK SOURCE]",error.response?.status||"Ошибка получения публикаций");}
+    }
+    return out;
+  }
   async fetchAll(includePreviews=false) {
     const cfg=this.config.digest;
     const cutoffTime=Date.now()-(cfg.lookback_hours||48)*3600000;
@@ -357,11 +392,12 @@ class NewsFetcher {
     };
     const telegram=await this.fetchTelegram();
     const need=Math.max(1,cfg.items_count||1);
-    if(!cfg.verify_sources&&fresh(telegram).length>=need)return editorial(fresh(telegram),{...cfg,merge_similarity:cfg.dedup_similarity});
+    if(!cfg.verify_sources&&!this.config.news_sources.rsshub?.enabled&&!this.config.news_sources.vk?.enabled&&cfg.semantic_duplicates===false&&fresh(telegram).length>=need)return editorial(fresh(telegram),{...cfg,merge_similarity:cfg.dedup_similarity});
     const [rss,custom,reddit,mastodon,googleNews]=await Promise.all([this.fetchRss(),this.fetchCustom(),this.fetchSocial("reddit"),this.fetchSocial("mastodon"),this.fetchSocial("google_news")]);
     let hn=[];
     try {hn=await require("./extra_news_sources").hackerNews(this.config,this.tracker);}catch(e){console.warn("[HACKER NEWS]",e.response?.status||"Ошибка подключения");}
-    const primary=[...telegram,...rss,...custom,...reddit,...mastodon,...googleNews,...hn.filter(x=>this.isAllowed(x))];
+    const [rsshub,vk]=await Promise.all([this.fetchRssHub(),this.fetchVk()]);
+    const primary=[...telegram,...rss,...custom,...reddit,...mastodon,...googleNews,...rsshub,...vk,...hn.filter(x=>this.isAllowed(x))];
     if(cfg.verify_sources||fresh(primary).length<need)primary.push(...(await this.fetchNewsApi()).filter(x=>this.isAllowed(x)));
     const cfgApi=this.config.news_sources.mastodon_api;
     const cutoff=Date.now()-(this.config.digest.lookback_hours||48)*3600000;

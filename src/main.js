@@ -166,12 +166,15 @@ async function main() {
       await social.drain(()=>paused||shutting);
       const all = await fetcher.fetchAll();
       const fresh=db.filterUnpublished(all,config.digest.dedup_similarity||0.86,jaccard,config.digest.memory_days||30);
-      const items = await generator.generate(await fetcher.enrichArticles(fresh));
+      const assessed=await require("./services/event_intelligence").assess(await fetcher.enrichArticles(fresh),db.eventHistory(chatId),generator.llm,config.digest);
+      const items = await generator.generate(assessed);
+      if(config.digest.importance_enabled!==false)items.sort((a,b)=>(b.item.importance||0)-(a.item.importance||0));
       if (!items.length) throw new Error("Новых подходящих новостей нет.");
       social.enqueue(items);
       await social.drain(()=>paused||shutting);
       let sent = 0;
-      await telegram.sendDigest(items, chatId, published => {
+      await telegram.sendDigest(items, chatId, (published,message) => {
+        for(const entry of published)db.rememberEvent(chatId,entry,message?.message_id);
         sent++;
         db.addPublished(published.map((item) => ({
           title: item.item.title,
@@ -247,7 +250,8 @@ async function main() {
           const html = telegram.formatSingle(entry, 1, id);
           // Explicit approval publishes immediately, without the scheduled delay.
           const post=await require("./services/interactive").appendInteractive(telegram.bot.telegram,id,html,entry,config);
-          await require("./services/manual_post").sendManual(telegram.bot.telegram,id,post,entry,config);
+          const message=await require("./services/manual_post").sendManual(telegram.bot.telegram,id,post,entry,config);
+          db.rememberEvent(id,entry,message?.message_id);
           sent++;
         } catch (error) { failures.push(id); console.error("[MANUAL PUBLISH]", error.message); }
       }

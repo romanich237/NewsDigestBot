@@ -105,9 +105,9 @@ class TelegramSender {
     if(this.isPublished && items.some(entry=>this.isPublished(entry.item)))return;
     if (image) await this.sendImage(image, chatId);
     if(items.length===1)html=await require("../services/interactive").appendInteractive(this.bot.telegram,chatId,html,items[0],this.config);
-    await sendFormatted(this.bot.telegram, chatId, html, this.config);
+    const message=await sendFormatted(this.bot.telegram, chatId, html, this.config,true,undefined,items.length===1?items[0].item.replyTo:undefined);
     this.pacer?.after(chatId);
-    onPublished?.(items);
+    onPublished?.(items,message);
   }
   async sendSingles(items, chatId, onPublished) {
     const out = [];
@@ -120,7 +120,7 @@ class TelegramSender {
     return out.join("\n");
   }
   async sendDigest(items, chatId, onPublished) {
-    if (this.config.telegram.interactive_enabled || (this.digestCfg.mode || "digest") === "single")
+    if (items.some(x=>x.item.replyTo) || this.config.telegram.interactive_enabled || (this.digestCfg.mode || "digest") === "single")
       return this.sendSingles(items, chatId, onPublished);
     const maximum = telegramLimit(this.config);
     const html = this.formatDigest(items,chatId);
