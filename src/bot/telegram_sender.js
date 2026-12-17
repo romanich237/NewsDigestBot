@@ -776,7 +776,8 @@ class TelegramSender {
     if (!channels.length) return;
     const id = require("crypto").randomBytes(8).toString("hex");
     this.manualPreviews.set(id, {entry, channel, manualText, newsMessageId:newsMessage?.message_id, user:String(ctx.from.id), chat:ctx.chat.id, expires:Date.now()+30*60000, busy:false});
-    const confirmation = await ctx.reply("📰 Опубликовать эту новость в подключённых Telegram-каналах ("+channels.length+")?", Markup.inlineKeyboard([
+    const warning=entry.editorialWarning?"⚠️ Редакционная проверка: "+String(entry.editorialWarning).slice(0,300)+"\n\n":"";
+    const confirmation = await ctx.reply(warning+"📰 Опубликовать эту новость в подключённых Telegram-каналах ("+channels.length+")?", Markup.inlineKeyboard([
       ...(manualText ? [
         [Markup.button.callback("📎 Вложение","manual_edit_media_"+id),...(this.cfg.post_buttons_enabled!==false?[Markup.button.callback("🔗 Кнопка","manual_edit_button_"+id)]:[])],
         [Markup.button.callback("🔗 Ссылка в тексте","manual_edit_link_"+id)],
