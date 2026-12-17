@@ -939,46 +939,66 @@ function renderField(key, value, parts, parent) {
   } else control.append(input);
   if (key === "model" && ["custom","openai","gemini","backup_ai"].includes(parts[0])) {
     const provider = parts[0];
-    const extra = node("textarea", {placeholder:"Дополнительные модели — по одной на строку"});
-    extra.value = (config[provider].models || []).filter(m => m !== input.value).join("\n");
-    extra.oninput = () => setValue([provider,"models"], [...new Set(extra.value.split(/\n/).map(m=>m.trim()).filter(Boolean))]);
-    const load = node("button",{type:"button",class:"secondary"},"Получить список моделей");
-    const results = node("div");
-    load.onclick = async () => {
-      load.disabled = true;
-      results.textContent = "Загрузка…";
-      try {
-        const data = await api("/api/test/models",{config,provider});
-        const search = node("input",{type:"search",placeholder:"Поиск модели"});
-        const list = node("div");
-        list.style.maxHeight = "280px";
-        list.style.overflowY = "auto";
-        const selected = new Set([input.value,...extra.value.split(/\n/)].filter(Boolean));
-        const render = () => {
+    const rows = node("div",{class:"model-rows"});
+    const results = node("div",{class:"model-results"});
+    let values = [...new Set((config[provider].models || []).filter(m=>m!==input.value))];
+    let refreshCatalog = ()=>{};
+    const saveModels = () => {
+      setValue([provider,"models"],[...new Set(values.map(m=>m.trim()).filter(m=>m&&m!==input.value))]);
+      refreshCatalog();
+    };
+    const renderRows = () => {
+      rows.replaceChildren();
+      values.forEach((model,i)=>{
+        const row=node("div",{class:"model-row"});
+        const field=node("input",{type:"text",placeholder:"Название модели",autocomplete:"off","aria-label":"Дополнительная модель "+(i+1)});
+        field.value=model;
+        field.oninput=()=>{values[i]=field.value;saveModels();};
+        const up=node("button",{type:"button",class:"secondary","aria-label":"Поднять модель"},"↑");
+        up.disabled=i===0;
+        up.onclick=()=>{[values[i-1],values[i]]=[values[i],values[i-1]];saveModels();renderRows();};
+        const remove=node("button",{type:"button",class:"secondary","aria-label":"Удалить модель"},"×");
+        remove.onclick=()=>{values.splice(i,1);saveModels();renderRows();};
+        row.append(field,up,remove);rows.append(row);
+      });
+      if(!values.length)rows.append(node("p",{class:"help"},"Дополнительных моделей нет."));
+      add.disabled=values.length>=100;
+    };
+    const add=node("button",{type:"button",class:"secondary"},"＋ Добавить модель");
+    add.onclick=()=>{if(values.length>=100)return;values.push("");renderRows();rows.querySelectorAll("input")[values.length-1]?.focus();};
+    const originalInput=input.oninput;
+    input.oninput=(event)=>{originalInput?.call(input,event);saveModels();};
+    const load=node("button",{type:"button",class:"secondary"},"Получить список моделей");
+    load.onclick=async()=>{
+      load.disabled=true;results.textContent="Загрузка…";
+      try{
+        const data=await api("/api/test/models",{config,provider});
+        const search=node("input",{type:"search",placeholder:"Поиск модели"});
+        const list=node("div",{class:"model-catalog"});
+        const count=node("p",{class:"help"});
+        const render=()=>{
           list.replaceChildren();
-          for (const model of data.models.filter(m=>m.toLowerCase().includes(search.value.toLowerCase()))) {
-            const label = node("label",{class:"check-option"});
-            const check = node("input",{type:"checkbox"});
-            check.checked = selected.has(model);
-            check.onchange = () => {
-              if(check.checked) selected.add(model); else selected.delete(model);
-              const values = [...selected];
-              input.value = selected.has(input.value) ? input.value : (values[0] || "");
-              input.dispatchEvent(new Event("input"));
-              extra.value = values.filter(m=>m!==input.value).join("\n");
-              extra.oninput();
+          const selected=new Set(values.map(m=>m.trim()).filter(Boolean));
+          count.textContent="Доступно: "+data.models.length+" · Выбрано дополнительных: "+selected.size;
+          for(const model of data.models.filter(m=>m.toLowerCase().includes(search.value.toLowerCase()))){
+            const label=node("label",{class:"check-option"});
+            const check=node("input",{type:"checkbox"});
+            check.checked=model===input.value||selected.has(model);
+            check.disabled=model===input.value;
+            check.onchange=()=>{
+              if(check.checked){if(values.length>=100){check.checked=false;return;}values.push(model);}
+              else values=values.filter(m=>m.trim()!==model);
+              saveModels();renderRows();
             };
-            label.append(check,document.createTextNode(model));
-            list.append(label);
+            label.append(check,node("span",{},model+(model===input.value?" (основная)":"")));list.append(label);
           }
         };
-        search.oninput = render;
-        results.replaceChildren(node("p",{},"Доступно моделей: "+data.models.length),search,list);
-        render();
-      } catch(error) { results.textContent = error.message; }
-      finally { load.disabled = false; }
+        refreshCatalog=render;search.oninput=render;
+        results.replaceChildren(count,search,list);render();
+      }catch(error){results.textContent=error.message;}finally{load.disabled=false;}
     };
-    control.append(node("p",{class:"help"},"Основная модель указана выше. Дополнительные используются по порядку при ошибке."),extra,load,results);
+    renderRows();
+    control.append(node("p",{class:"help"},"Дополнительные модели используются при ошибке основной. Каждая модель — отдельная строка."),rows,add,load,results);
   }
   if (full === "telegram.bot_token") {
     const state = node(
