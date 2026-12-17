@@ -22,6 +22,7 @@ const {
 
 const PANEL_ROUTES = new Set(["/","/overview","/overview/","/assistant","/assistant/","/publication","/publication/","/telegram","/telegram/","/ai","/ai/","/news","/news/","/digest","/digest/","/images","/images/","/schedule","/schedule/","/updates","/updates/","/monitoring","/monitoring/","/web","/web/"]);
 const STATIC_FILES = {
+  "/logo.webp": ["logo.webp", "image/webp"],
   "/favicon.svg": ["favicon.svg", "image/svg+xml"],
   "/favicon.ico": ["favicon.svg", "image/svg+xml"],
   "/js/core/state.js": ["js/core/state.js", "text/javascript; charset=utf-8"],
