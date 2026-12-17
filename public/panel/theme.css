@@ -283,3 +283,13 @@ body.assistant-page .assistant-composer { margin-top:auto; position:sticky; bott
  #app .content{padding-inline:10px}
  #app .model-row{grid-template-columns:minmax(0,1fr) 40px 40px}
 }
+
+/* Consistent signature controls inside and outside field-control. */
+#app .target-footer{display:grid;gap:12px;min-width:0}
+#app .target-footer h2{margin:0}
+#app .target-footer .footer-mode{display:block;width:100%;max-width:320px;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text);font:inherit}
+#app .html-editor{width:100%;min-width:0;box-sizing:border-box;background:var(--bg);border-color:var(--line)}
+#app .html-editor>textarea{display:block;width:100%;max-width:100%;min-height:150px;box-sizing:border-box;margin:0;padding:14px;background:var(--bg);color:var(--text);font:inherit;line-height:1.5;resize:vertical}
+#app .html-editor .editor-toolbar{flex-wrap:wrap}
+#app .html-editor .editor-preview{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:760px){#app .target-footer .footer-mode{max-width:none;font-size:16px}#app .html-editor>textarea{font-size:16px;min-height:120px}#app .editor-toolbar button{min-height:44px}}

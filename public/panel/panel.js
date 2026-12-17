@@ -682,9 +682,9 @@ function renderField(key, value, parts, parent) {
       box.append(heading);
       Object.entries(item).filter(([k])=>full!=="telegram.targets"||!["footer_mode","footer_text"].includes(k)).forEach(([k,v])=>renderField(k,v,[...parts,i,k],box));
       if(full==="telegram.targets"){
-        const footerBox=node("div",{class:"group"});
+        const footerBox=node("div",{class:"group target-footer"});
         footerBox.append(node("h2",{},"Подпись под постами"));
-        const mode=node("select",{"aria-label":"Режим подписи"});
+        const mode=node("select",{class:"footer-mode","aria-label":"Режим подписи"});
         for(const [id,label] of [["inherit","Общая подпись"],["custom","Своя подпись"],["none","Без подписи"]])mode.append(node("option",{value:id},label));
         mode.value=item.footer_mode||"inherit";
         const editor=node("div");
