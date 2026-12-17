@@ -9,7 +9,7 @@ async function searchNews(config, tracker) {
   if(!cfg.api_key || /^YOUR_/.test(cfg.api_key)) return [];
   // Tool charges are not included in local token budgets; do not bypass a configured cap.
   if(config.monitoring?.daily_ai_usd || config.monitoring?.monthly_ai_usd) return [];
-  const query="Найди до 8 свежих новостей за последние "+Math.min(168,config.digest.lookback_hours||48)+" часов по темам: "+(config.digest.keywords||[]).join(", ").slice(0,700)+". Используй интернет-поиск. Для каждого материала приведи точный заголовок, дату публикации ISO, короткое описание и ссылку на оригинал. Ответ JSON массив title, publishedAt, description, url. Не выдумывай даты и ссылки. Не включай рекламу.";
+  const query="Найди до 8 свежих новостей за последние "+Math.min(168,config.digest.lookback_hours||48)+" часов по темам: "+(config.digest.exclude_only?"любые актуальные темы":(config.digest.keywords||[]).join(", ").slice(0,700)||"любые актуальные темы")+"; исключи темы: "+(config.digest.exclude_keywords||[]).join(", ").slice(0,700)+". Используй интернет-поиск. Для каждого материала приведи точный заголовок, дату публикации ISO, короткое описание и ссылку на оригинал. Ответ JSON массив title, publishedAt, description, url. Не выдумывай даты и ссылки. Не включай рекламу.";
   const opts={timeout:Math.min(cfg.timeout_ms||90000,90000),maxRedirects:0,maxContentLength:2097152};
   let raw="", links=new Set(), usage={};
   if(provider==="openai") {

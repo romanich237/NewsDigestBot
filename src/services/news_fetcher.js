@@ -43,7 +43,7 @@ class NewsFetcher {
   isAllowed(a) {
     const text = normalizeText(`${a.title} ${a.description || ""}`);
     const excluded = (this.config.digest.exclude_keywords || []).some((k) =>
-      text.includes(normalizeText(k)),
+      normalizeText(k) && text.includes(normalizeText(k)),
     );
     return !excluded && !!a.title && validHttpUrl(a.url);
   }

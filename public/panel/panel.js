@@ -292,6 +292,7 @@ const META = {
     "Международных новостей",
     "Сколько остальных материалов включать в выпуск.",
   ],
+  exclude_only: ["Все темы, кроме исключённых","Не учитывать список интересующих тем. Отбирать свежие новости любых тематик, кроме исключённых."],
   keywords: [
     "Интересующие темы",
     "Слова и темы для отбора. Они помогают ИИ и локальному фильтру оценить подходящие материалы.",
@@ -581,6 +582,7 @@ function zoneFromClock(clock,now=new Date(),preferred=[]) {
 
 function renderField(key, value, parts, parent) {
   const full = parts.join(".");
+  if(full==="digest.keywords" && config.digest.exclude_only) return;
   if (HIDDEN.has(full) || full === "digest.max_post_chars" || key==="extra_keys") return;
   if(key==="api_key" && /^(custom|openai|gemini|backup_ai|news_sources)\./.test(full)) {
     let owner=config;for(const part of parts.slice(0,-1))owner=owner[part];
@@ -1047,7 +1049,7 @@ const basicFields = {
   telegram:["bot_token","allowed_user_ids","targets","footer_text","max_post_chars","post_buttons_enabled"],
   custom:["base_url","api_key","model","enabled"],
   openai:["api_key","model"],gemini:["api_key","model"],ai:["provider","web_search","format"],
-  digest:["mode","items_count","russia_focused","international","keywords","exclude_keywords"],
+  digest:["mode","items_count","russia_focused","international","exclude_only","keywords","exclude_keywords"],
   schedule:["interval_min_minutes","interval_max_minutes","post_interval_min_minutes","post_interval_max_minutes","timezone"],
   news_sources:["rss_feeds","telegram","hacker_news","currents"],
   web:["password","login_notifications","telegram_2fa"],

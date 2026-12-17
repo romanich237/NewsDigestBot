@@ -87,6 +87,7 @@ module.exports = () => ({
     "items_count": 6,
     "russia_focused": 5,
     "international": 1,
+    "exclude_only": false,
     "keywords": [
       "Россия",
       "РФ",
