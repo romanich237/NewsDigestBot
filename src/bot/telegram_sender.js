@@ -78,15 +78,15 @@ class TelegramSender {
   formatNews(entry) {
     return require("../services/news_format").formatNews(entry,this.config);
   }
-  formatDigest(items) {
+  formatDigest(items, chatId) {
     const lines = items.map(entry => this.formatNews(entry));
-    const footer = this.footer();
+    const footer = footerTail(this.config,chatId);
     const body = lines.join("\n\n");
-    return footer ? body + (/^\n/.test(footer) ? "" : "\n\n") + footer : body;
+    return body + footer;
   }
-  formatSingle(item, idx) {
+  formatSingle(item, idx, chatId) {
     const body=this.formatNews(item);
-    const tail=footerTail(this.config);
+    const tail=footerTail(this.config,chatId);
     const maximum=telegramLimit(this.config);
     if(visibleLength(body+tail)>maximum) throw new Error("Новость не помещается в лимит Telegram. Текст не будет обрезан.");
     return body+tail;
@@ -112,7 +112,7 @@ class TelegramSender {
   async sendSingles(items, chatId, onPublished) {
     const out = [];
     for (let i = 0; i < items.length; i++) {
-      const html = this.formatSingle(items[i], i + 1);
+      const html = this.formatSingle(items[i], i + 1, chatId);
       const image = this.config.images?.enabled && this.config.images?.per_post !== false ? items[i] : null;
       await this.publish(chatId, html, [items[i]], onPublished, image);
       out.push(html);
@@ -123,7 +123,7 @@ class TelegramSender {
     if (this.config.telegram.interactive_enabled || (this.digestCfg.mode || "digest") === "single")
       return this.sendSingles(items, chatId, onPublished);
     const maximum = telegramLimit(this.config);
-    const html = this.formatDigest(items);
+    const html = this.formatDigest(items,chatId);
     if (maximum && visibleLength(html) > maximum) {
       // Do not silently drop news from a digest that has been marked as sent.
       const messages = [];

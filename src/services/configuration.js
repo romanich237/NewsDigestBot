@@ -147,6 +147,7 @@ function validate(config, ready = false) {
       t && validChatId(String(t.chat_id || ""), t.type),
       `Получатель ${i + 1}: некорректный ID или @имя`,
     );
+    if(t){fail(t.footer_mode===undefined||["inherit","custom","none"].includes(t.footer_mode),`Получатель ${i+1}: неверный режим подписи`);if(t.footer_text!==undefined){try{if(typeof t.footer_text!=="string"||t.footer_text.length>800)throw Error("до 800 символов HTML");sanitizeTelegramHtml(t.footer_text,800);}catch(error){errors.push(`Получатель ${i+1}: подпись — ${error.message}`);}}}
   }
   fail(
     Array.isArray(config.telegram.allowed_user_ids) &&

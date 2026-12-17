@@ -30,12 +30,15 @@ function visibleLength(html) {
   $("p,div,li,blockquote,h1,h2,h3,h4,h5,h6,tr").append("\n");
   return $.root().text().length;
 }
-function footerTail(config) {
-  const footer = sanitizeTelegramHtml(config.telegram?.footer_text || "",800);
+function footerTail(config, chatId) {
+  const target=chatId==null?null:(config.telegram?.targets||[]).find(t=>String(t.chat_id).toLowerCase()===String(chatId).toLowerCase());
+  const text=target?.footer_mode==="none"?"":target?.footer_mode==="custom"?target.footer_text:config.telegram?.footer_text;
+  const footer = sanitizeTelegramHtml(text || "",800);
   return footer ? (/^\n/.test(footer)?"":"\n\n")+footer : "";
 }
 function newsBudget(config) {
-  return Math.max(0,telegramLimit(config)-visibleLength(footerTail(config)));
+  const tails=[footerTail(config),...(config.telegram?.targets||[]).filter(t=>t.enabled!==false).map(t=>footerTail(config,t.chat_id))];
+  return Math.max(0,telegramLimit(config)-Math.max(...tails.map(visibleLength)));
 }
 function completePrefix(text, maximum) {
   const value=String(text||"").trim();

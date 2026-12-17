@@ -680,9 +680,18 @@ function renderField(key, value, parts, parent) {
       };
       heading.append(remove);
       box.append(heading);
-      Object.entries(item).forEach(([k, v]) =>
-        renderField(k, v, [...parts, i, k], box),
-      );
+      Object.entries(item).filter(([k])=>full!=="telegram.targets"||!["footer_mode","footer_text"].includes(k)).forEach(([k,v])=>renderField(k,v,[...parts,i,k],box));
+      if(full==="telegram.targets"){
+        const footerBox=node("div",{class:"group"});
+        footerBox.append(node("h2",{},"Подпись под постами"));
+        const mode=node("select",{"aria-label":"Режим подписи"});
+        for(const [id,label] of [["inherit","Общая подпись"],["custom","Своя подпись"],["none","Без подписи"]])mode.append(node("option",{value:id},label));
+        mode.value=item.footer_mode||"inherit";
+        const editor=node("div");
+        const draw=()=>{editor.replaceChildren();if(mode.value==="custom")editor.append(window.PanelEditor.createHtmlEditor(item.footer_text||"",v=>{item.footer_text=v;markDirty();}));};
+        mode.onchange=()=>{item.footer_mode=mode.value;markDirty();draw();};
+        footerBox.append(mode,editor);draw();box.append(footerBox);
+      }
       wrap.append(box);
     });
     const add = node(

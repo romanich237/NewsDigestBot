@@ -17,16 +17,16 @@ function parseLink(text,button=true) {
   if(button&&!Object.hasOwn(styles,color))throw Error("Цвет: бесцветный, синий, зелёный или красный.");
   return {text:parts[0],url:url.href,...(button&&styles[color]?{style:styles[color]}:{})};
 }
-function withLinks(html,entry,config) {
+function withLinks(html,entry,config,chatId) {
   if(!entry.links?.length)return html;
-  const tail=footerTail(config);
+  const tail=footerTail(config,chatId);
   const body=tail&&html.endsWith(tail)?html.slice(0,-tail.length):html;
   const result=body+"\n\n"+entry.links.map(x=>'<a href="'+esc(x.url)+'">'+esc(x.text)+'</a>').join("\n")+(body!==html?tail:"");
   if(visibleLength(result)>telegramLimit(config))throw Error("Ссылки превышают лимит поста.");
   return result;
 }
 async function sendManual(telegram,chatId,html,entry,config) {
-  html=withLinks(html,entry,config);
+  html=withLinks(html,entry,config,chatId);
   const keyboard=config.telegram.post_buttons_enabled!==false&&entry.buttons?.length?{inline_keyboard:entry.buttons.map(x=>[x])}:undefined;
   if(entry.media) {
     const method={photo:"sendPhoto",video:"sendVideo",document:"sendDocument"}[entry.media.type];

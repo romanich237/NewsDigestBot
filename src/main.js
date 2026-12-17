@@ -238,9 +238,9 @@ async function main() {
     let sent = 0;
     const failures = [];
     try {
-      const html = telegram.formatSingle(entry, 1);
       for (const id of channels) {
         try {
+          const html = telegram.formatSingle(entry, 1, id);
           // Explicit approval publishes immediately, without the scheduled delay.
           const post=await require("./services/interactive").appendInteractive(telegram.bot.telegram,id,html,entry,config);
           await require("./services/manual_post").sendManual(telegram.bot.telegram,id,post,entry,config);
