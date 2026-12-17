@@ -1,6 +1,6 @@
 function renderServerStats(server) {
   if (!server) return;
-  const gib = value => (value / 1073741824).toLocaleString("ru-RU",{maximumFractionDigits:2}) + " ГиБ";
+  const gb = value => (value / 1000000000).toLocaleString("ru-RU",{maximumFractionDigits:2}) + " ГБ";
   const set = (name,percent,detail) => {
     const valid = Number.isFinite(percent);
     $(name+"Value").textContent = valid ? percent.toLocaleString("ru-RU",{maximumFractionDigits:1})+"%" : "—";
@@ -8,11 +8,11 @@ function renderServerStats(server) {
     $(name+"Detail").textContent = detail;
   };
   const cpu = server.cpu || {};
-  const cpuDetail = [cpu.model, Number.isInteger(cpu.cores) ? cpu.cores + " vCPU (логические процессоры)" : null].filter(Boolean).join(" · ");
+  const cpuDetail = [Number.isInteger(cpu.cores) ? cpu.cores + " vCPU" : null, cpu.model].filter(Boolean).join(" ");
   set("cpu",cpu.percent,cpuDetail || "Нет данных о процессоре");
   for (const name of ["ram","disk"]) {
     const item=server[name];
-    set(name,item?.total>0?100*item.used/item.total:null,item?.total>0?gib(item.used)+" из "+gib(item.total):"Нет данных");
+    set(name,item?.total>0?100*item.used/item.total:null,item?.total>0?gb(item.used)+" из "+gb(item.total):"Нет данных");
   }
   $("serverSampleTime").textContent = "Обновлено: " + new Date(server.sampledAt).toLocaleTimeString("ru-RU") + " · раз в минуту";
 }
