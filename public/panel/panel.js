@@ -93,6 +93,9 @@ const META = {
   audience_age:["Возраст аудитории","Семейный или взрослый контент"],
   moderation_topics:["Ограничения аудитории","Темы, требующие исключения из автоматических публикаций"],
   primary_sources:["Первоисточники","Домены и названия официальных источников"],
+  emoji_enabled:["Эмодзи в новостях","Разрешить ИИ добавлять эмодзи по смыслу"],
+  emoji_max:["Максимум эмодзи","Количество на одну новость, от 0 до 10"],
+  emoji_premium:["Премиум-эмодзи","Использовать загруженные наборы"],
   editor_prompt:["Редактор промпта","Дополнительные инструкции редакции"],
   source_priority:["Приоритет источников","Домены или точные названия в порядке приоритета"],
   source_blacklist:["Чёрный список","Домены или точные названия"],
@@ -582,6 +585,18 @@ function zoneFromClock(clock,now=new Date(),preferred=[]) {
 
 function renderField(key, value, parts, parent) {
   const full = parts.join(".");
+  if(full==="digest.emoji_catalog"){
+    const box=node("div",{class:"group"});
+    box.append(node("h2",{},"Наборы премиум-эмодзи"));
+    const pack=node("input",{placeholder:"https://t.me/addemoji/Название"});
+    const load=node("button",{type:"button",class:"secondary"},"Загрузить набор");
+    const status=node("p",{class:"help"});
+    const area=node("textarea",{rows:5,placeholder:"ID|эмодзи"});
+    area.value=(value||[]).join("\n");
+    area.oninput=()=>setValue(parts,area.value.split("\n").filter(Boolean).slice(0,200));
+    load.onclick=async()=>{load.disabled=true;try{const result=await api("/api/test/emoji-pack",{config,pack:pack.value});const rows=[...new Map([...area.value.split("\n").filter(Boolean),...result.rows].map(x=>[x.split("|")[0],x])).values()].slice(0,200);area.value=rows.join("\n");setValue(parts,rows);status.textContent=result.title+": сохранено "+rows.length+" эмодзи. Сохрани настройки.";}catch(e){status.textContent=e.message;}finally{load.disabled=false;}};
+    box.append(pack,load,status,area);parent.append(box);return;
+  }
   if(full==="digest.keywords" && config.digest.exclude_only) return;
   if (HIDDEN.has(full) || full === "digest.max_post_chars" || key==="extra_keys") return;
   if(key==="api_key" && /^(custom|openai|gemini|backup_ai|news_sources)\./.test(full)) {

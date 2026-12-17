@@ -299,6 +299,19 @@ function createWebServer(context) {
         const title = await source.channelTitle(channel);
         return send(200,{title});
       }
+      if (url.pathname === "/api/test/emoji-pack" && req.method === "POST") {
+        rateLimitTest(tests, token);
+        const data = await body(req);
+        const next = preserveSecrets(config,data.config||{});
+        const name = String(data.pack||"").trim().replace(/^https:\/\/t\.me\/addemoji\//i,"");
+        if(!/^[a-zA-Z0-9_]{1,64}$/.test(name))throw new Error("Укажи название или ссылку t.me/addemoji/...");
+        const botToken=next.telegram?.bot_token;
+        if(!botToken)throw new Error("Укажи токен Telegram-бота");
+        let pack;
+        try{pack=(await require("axios").get("https://api.telegram.org/bot"+botToken+"/getStickerSet",{params:{name},timeout:12000,maxRedirects:0})).data.result;}catch{throw new Error("Не удалось загрузить набор эмодзи");}
+        if(pack?.sticker_type!=="custom_emoji")throw new Error("Нужен набор премиум-эмодзи, а не стикеров");
+        return send(200,{title:pack.title,rows:pack.stickers.filter(x=>x.custom_emoji_id&&x.emoji).map(x=>x.custom_emoji_id+"|"+x.emoji).slice(0,200)});
+      }
       if (url.pathname === "/api/test/telegram-channel" && req.method === "POST") {
         rateLimitTest(tests, token);
         const data = await body(req, 16 * 1024);
