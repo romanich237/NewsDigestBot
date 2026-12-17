@@ -8,7 +8,7 @@ const basicFields = {
   telegram:["bot_token","allowed_user_ids","targets","footer_text","max_post_chars","post_buttons_enabled"],
   custom:["base_url","api_key","model","enabled"],
   openai:["api_key","model"],gemini:["api_key","model"],ai:["provider","web_search","format"],
-  digest:["mode","items_count","russia_focused","international","exclude_only","keywords","exclude_keywords"],
+  digest:["mode","items_count","countries","russia_focused","international","exclude_only","keywords","exclude_keywords"],
   schedule:["interval_min_minutes","interval_max_minutes","post_interval_min_minutes","post_interval_max_minutes","timezone"],
   news_sources:["rss_feeds","telegram","hacker_news","currents"],
   web:["password","login_notifications","telegram_2fa"],

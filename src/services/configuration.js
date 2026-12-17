@@ -165,6 +165,7 @@ function validate(config, ready = false) {
     errors.push(`Подпись: ${error.message}`);
   }
   fail(Number.isInteger(config.telegram.max_post_chars) && config.telegram.max_post_chars >= 100 && config.telegram.max_post_chars <= 4096, "Telegram: лимит от 100 до 4096 символов");
+  fail(Array.isArray(config.digest.countries) && config.digest.countries.length<=195 && config.digest.countries.every(x=>typeof x==="string" && x.trim().length>0 && x.length<=80),"Страны новостей: укажи список стран или оставь пустым для всего мира");
   fail(["global","ru","eu","us","custom"].includes(config.digest.audience_region),"Некорректный регион аудитории");
   fail(["adult","family"].includes(config.digest.audience_age),"Некорректный возраст аудитории");
   fail(typeof config.digest.quality_review==="boolean","Редакционная проверка: выбери да или нет");

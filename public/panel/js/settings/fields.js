@@ -32,6 +32,12 @@ function renderField(key, value, parts, parent) {
     load.onclick=async()=>{load.disabled=true;try{const result=await api("/api/test/emoji-pack",{config,pack:pack.value});const rows=[...new Map([...area.value.split("\n").filter(Boolean),...result.rows].map(x=>[x.split("|")[0],x])).values()].slice(0,200);area.value=rows.join("\n");setValue(parts,rows);status.textContent=result.title+": сохранено "+rows.length+" эмодзи. Сохрани настройки.";}catch(e){status.textContent=e.message;}finally{load.disabled=false;}};
     box.append(pack,load,status,area);parent.append(box);return;
   }
+  if(full==="digest.countries") {
+    const area=node("textarea",{rows:3,placeholder:"Россия\nБеларусь\nКазахстан","aria-label":"Страны новостей"});
+    area.value=(value||[]).join("\n");
+    area.oninput=()=>setValue(parts,[...new Set(area.value.split(/[\\n,;]+/).map(x=>x.trim()).filter(Boolean))].slice(0,195));
+    parent.append(node("label",{},"Страны новостей"),area,node("small",{},"Одна страна на строку. Пустой список — весь мир."));return;
+  }
   if(full==="digest.keywords" && config.digest.exclude_only) return;
   if (HIDDEN.has(full) || full === "digest.max_post_chars" || key==="extra_keys") return;
   if(key==="api_key" && /^(custom|openai|gemini|backup_ai|news_sources)\./.test(full)) {
