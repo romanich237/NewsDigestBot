@@ -217,12 +217,16 @@ async function main() {
       if (!fresh.length) throw new Error(channel
         ? "Последние публикации этого канала уже показывались или публиковались. Попробуй позже, когда появятся новые посты."
         : "Новых непоказанных новостей пока нет. Попробуй позже.");
-      const item = (await fetcher.enrichArticles(fresh.slice(0,1)))[0];
-      if (!item) throw new Error("Не удалось получить новость.");
-      const entry=await manualGenerator.fitEntry(await manualGenerator.generateOne(item));
-      if(!entry)throw new Error("Не удалось подготовить полноценную новость в заданном лимите символов.");
-      db.rememberPreview(entry.item);
-      return entry;
+      manualGenerator.calls=0;
+      const candidates=await fetcher.enrichArticles(fresh.slice(0,3));
+      if (!candidates.length) throw new Error("Не удалось получить новость.");
+      for (const item of candidates) {
+        const entry=await manualGenerator.fitEntry(await manualGenerator.generateOne(item));
+        if (!entry) continue;
+        db.rememberPreview(entry.item);
+        return entry;
+      }
+      throw new Error("Не удалось подготовить новость из доступных материалов: проверь лимит символов, подпись, редакционные ограничения и доступность ИИ.");
     } finally { manualBusy=false; activeRuns--; await maybeRunPendingRestart(); }
   }
   async function publishPreview(entry) {
