@@ -54,12 +54,14 @@ function parsePosts(html, channel, maxPosts = 20) {
     const match = (message.attr("data-post") || "").match(/^([a-zA-Z0-9_]+)\/(\d+)$/);
     if (!match || match[1].toLowerCase() !== channel) return;
     if (message.find(".tgme_widget_message_service, .tgme_widget_message_sponsored").length) return;
-    if (hasMedia(message)) return;
+    const media = hasMedia(message);
     const body = message.find(".tgme_widget_message_text").first().clone();
     body.find("script, style, .tgme_widget_message_link_preview, .tgme_widget_message_reply").remove();
     body.find("br").replaceWith("\n");
     const description = body.text().replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
-    if (mediaCaption(description)) return;
+    const words = description.match(/[\p{L}\p{N}]+/gu) || [];
+    if (mediaCaption(description) || (media && (description.length < 100 || words.length < 15))) return;
+    if (/(?:^|\n)\s*(?:на правах рекламы|реклама\s*[:—-]|erid\s*[:=])/iu.test(description)) return;
     if (!description || !/[\p{L}\p{N}]/u.test(description)) return;
     const published = Date.parse(message.find(".tgme_widget_message_date time").first().attr("datetime") || "");
     if (!Number.isFinite(published) || published > Date.now() + 300000) return;
@@ -76,12 +78,29 @@ function parsePosts(html, channel, maxPosts = 20) {
 
 async function fetchChannel(channel, maxPosts, timeout = 15000) {
   channel = normalizeChannel(channel);
-  const response = await axios.get("https://t.me/s/" + channel, {
-    timeout, maxRedirects: 5, maxContentLength: 12 * 1024 * 1024,
-    responseType: "text",
-    headers: { "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36", Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "Accept-Language": "ru,en;q=0.8" }
-  });
-  return parsePosts(response.data, channel, maxPosts);
+  const limit = Math.max(1, Math.min(100, Number(maxPosts)||20));
+  const deadline = Date.now()+timeout;
+  const posts = new Map();
+  let before;
+  for(let page=0;page<4;page++){
+    const remaining=deadline-Date.now();
+    if(remaining<=0)break;
+    let response;
+    try{
+      response=await axios.get("https://t.me/s/"+channel,{
+        params:before?{before}:undefined,timeout:remaining,maxRedirects:0,maxContentLength:12*1024*1024,responseType:"text",
+        headers:{"User-Agent":"Mozilla/5.0","Accept":"text/html","Accept-Language":"ru,en;q=0.8"}
+      });
+    }catch(error){if(page===0)throw error;break;}
+    for(const post of parsePosts(response.data,channel,limit))posts.set(post.url,post);
+    if(posts.size>=limit)break;
+    const $=cheerio.load(response.data);
+    const ids=$(".tgme_widget_message[data-post]").toArray().map(node=>($(node).attr("data-post")||"").split("/")).filter(parts=>parts[0].toLowerCase()===channel&&/^\d+$/.test(parts[1])).map(parts=>Number(parts[1]));
+    const next=Math.min(...ids);
+    if(!Number.isFinite(next)||next<=1||(before&&next>=before))break;
+    before=next;
+  }
+  return [...posts.values()].sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt)).slice(0,limit);
 }
 
 
@@ -111,6 +130,8 @@ async function inspectChannel(value, botToken) {
   const pageText=$("body").text().toLowerCase();
   const privatePage=/this channel is private|канал является приватным|private channel|channel is unavailable/.test(pageText);
   const nodes=$(".tgme_widget_message[data-post]");
+  const rawTextPosts=nodes.filter((_,node)=>!!$(node).find(".tgme_widget_message_text").first().text().trim()).length;
+  const mediaPosts=nodes.filter((_,node)=>hasMedia($(node))).length;
   const textPosts=parsePosts(response.data,channel,Number.MAX_SAFE_INTEGER).length;
   if(privatePage||(!title&&!nodes.length)) {
     return {ok:false,isPrivate:privatePage,username:channel,title:null,posts:nodes.length,textPosts,botMember:null,message:privatePage?"Канал приватный: публичная лента t.me/s недоступна.":"Telegram не показал публичную ленту. Проверь имя канала или доступность с сервера."};
@@ -126,7 +147,7 @@ async function inspectChannel(value, botToken) {
       }
     } catch {}
   }
-  return {ok:true,isPrivate:false,username:channel,title:title||"@"+channel,posts:nodes.length,textPosts,botMember,message:textPosts?"Публичный канал доступен. Найдены текстовые публикации.":"Канал публичный, но в последних публикациях нет текста. Публикации с фото и видео исключаются из текстового дайджеста."};
+  return {ok:true,isPrivate:false,username:channel,title:title||"@"+channel,posts:nodes.length,textPosts,botMember,rawTextPosts,mediaPosts,message:"Публичный канал доступен. На последней странице: всего "+nodes.length+", с текстом "+rawTextPosts+", с медиа "+mediaPosts+", подходят для дайджеста "+textPosts+". "+(textPosts?"":"Подходящих новостей на этой странице нет; при сборе проверяются более старые публикации.")};
 }
 
 module.exports = { hasMedia, mediaCaption, normalizeChannel, parsePosts, fetchChannel, channelTitle, inspectChannel };
