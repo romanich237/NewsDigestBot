@@ -623,13 +623,21 @@ function renderField(key, value, parts, parent) {
     value.forEach((channel,index)=>{
       const box=node("div",{class:"array-item"});
       const heading=node("div",{class:"item-heading"});
-      heading.append(node("h2",{},"Канал "+(index+1)));
+      const fallbackTitle=v=>String(v||"").trim().replace(/^https:\/\/t\.me\/(?:s\/)?/i,"").replace(/^@/,"")||"Новый канал";
+      const channelHeading=node("h2",{},fallbackTitle(channel));
+      heading.append(channelHeading);
+      const loadTitle=async(candidate)=>{
+        if(!candidate)return;
+        try{const result=await api("/api/telegram-channel-title",{channel:candidate});if(input.value.trim()===candidate&&result.title)channelHeading.textContent=result.title;}catch{}
+      };
       const remove=node("button",{type:"button",class:"secondary remove"},"Удалить");
       remove.onclick=()=>{value.splice(index,1);markDirty();show(current);};
       heading.append(remove);box.append(heading);
       const input=node("input",{type:"text",autocomplete:"off",placeholder:"@username или https://t.me/username"});
       input.value=channel||"";
-      input.oninput=()=>{value[index]=input.value.trim();markDirty();};
+      input.oninput=()=>{value[index]=input.value.trim();channelHeading.textContent=fallbackTitle(input.value);markDirty();};
+      input.onchange=()=>loadTitle(input.value.trim());
+      void loadTitle(input.value.trim());
       const controls=node("div",{class:"actions"});
       const check=node("button",{type:"button",class:"secondary"},"Проверить канал");
       const status=node("p",{class:"help"},"Статус не проверен.");
@@ -639,7 +647,9 @@ function renderField(key, value, parts, parent) {
         check.disabled=true;check.textContent="Проверяем…";status.textContent="Проверяем публичность и доступность Telegram…";
         try{
           const result=await api("/api/test/telegram-channel",{config,channel:candidate});
-          status.textContent=(result.isPrivate?"🔒 Приватный канал. ":"🌐 Публичный канал. ")+(result.title?result.title+" — ":"")+result.message+(Number.isInteger(result.textPosts)?" Текстовых постов: "+result.textPosts+".":"")+(result.botMember===true?" Бот добавлен в канал.":result.botMember===false?" Бот не добавлен в канал (для публичного парсинга это не требуется).":"");
+          if(input.value.trim()!==candidate)return;
+          if(result.title)channelHeading.textContent=result.title;
+          status.textContent=(result.isPrivate?"🔒 Приватный канал. ":"🌐 Публичный канал. ")+result.message+(Number.isInteger(result.textPosts)?" Текстовых постов: "+result.textPosts+".":"")+(result.botMember===true?" Бот добавлен в канал.":result.botMember===false?" Бот не добавлен в канал (для публичного парсинга это не требуется).":"");
           status.classList.toggle("invalid",!!result.isPrivate||!result.ok);
           status.classList.toggle("valid",!!result.ok&&!result.isPrivate);
         }catch(error){status.textContent="⚠️ "+error.message;status.classList.add("invalid");}
