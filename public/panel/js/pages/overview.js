@@ -7,7 +7,9 @@ function renderServerStats(server) {
     $(name+"Bar").value = valid ? Math.min(100,Math.max(0,percent)) : 0;
     $(name+"Detail").textContent = detail;
   };
-  set("cpu",server.cpu?.percent,server.cpu?.cores+" логических ядер");
+  const cpu = server.cpu || {};
+  const cpuDetail = [cpu.model, Number.isInteger(cpu.cores) ? cpu.cores + " vCPU (логические процессоры)" : null].filter(Boolean).join(" · ");
+  set("cpu",cpu.percent,cpuDetail || "Нет данных о процессоре");
   for (const name of ["ram","disk"]) {
     const item=server[name];
     set(name,item?.total>0?100*item.used/item.total:null,item?.total>0?gib(item.used)+" из "+gib(item.total):"Нет данных");

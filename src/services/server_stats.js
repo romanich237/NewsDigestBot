@@ -27,9 +27,11 @@ function createServerStats(root) {
       const s = fs.statfsSync(root);
       disk = {total:s.blocks*s.bsize, used:(s.blocks-s.bfree)*s.bsize, available:s.bavail*s.bsize};
     } catch {}
+    const cpus = os.cpus();
+    const model = [...new Set(cpus.map(cpu => cpu.model?.trim()).filter(Boolean))].join(' / ');
     snapshot = {
       sampledAt: new Date().toISOString(),
-      cpu: {percent: total > 0 ? Math.min(100,Math.max(0,100*(1-idle/total))) : null, cores:os.cpus().length},
+      cpu: {percent: total > 0 ? Math.min(100,Math.max(0,100*(1-idle/total))) : null, cores:cpus.length, model:model || null},
       ram: {total:ramTotal,used:Math.max(0,ramTotal-ramFree)},
       disk
     };
