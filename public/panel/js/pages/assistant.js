@@ -15,6 +15,8 @@ async function renderAssistant(){
   assistantHistory.forEach(x=>add(x.role,x.content,x.metrics));
   if(!assistantHistory.length)log.append(empty);
   composer.append(input,send);chat.append(log,composer);root.append(chat);
+  const resizeChat=()=>{if(!chat.isConnected){window.removeEventListener("resize",resizeChat);window.visualViewport?.removeEventListener("resize",resizeChat);return;}const bottom=window.visualViewport?.height || window.innerHeight;chat.style.setProperty("--assistant-height",Math.max(180,bottom-chat.getBoundingClientRect().top-16)+"px");};
+  resizeChat();window.addEventListener("resize",resizeChat);window.visualViewport?.addEventListener("resize",resizeChat);log.scrollTop=log.scrollHeight;
   input.addEventListener("keydown",event=>{if(event.key==="Enter"&&!event.shiftKey&&!event.isComposing){event.preventDefault();if(!send.disabled)send.click();}});
   send.onclick=async()=>{
     const message=input.value.trim();if(!message)return;
@@ -29,8 +31,11 @@ async function renderAssistant(){
       waiting.remove();add("assistant",result.reply,result.metrics);
       if(result.changes.length){
         const plan=node("div",{class:"assistant-plan"}), apply=node("button",{type:"button"},"Применить"), cancel=node("button",{type:"button",class:"secondary"},"Отменить");
-        for(const c of result.changes)plan.append(node("p",{},c.path+": "+JSON.stringify(c.old)+" → "+JSON.stringify(c.value)));
-        plan.append(apply,cancel);log.append(plan);
+        plan.append(node("div",{class:"assistant-plan-title"},"Предлагаемые изменения"));
+        const labels={"digest.editor_prompt":"Инструкция редактора","digest.emoji_enabled":"Эмодзи в публикациях","digest.emoji_max":"Максимум эмодзи","digest.emoji_premium":"Премиум-эмодзи","digest.show_source":"Показывать источник","digest.keywords":"Темы новостей","digest.exclude_keywords":"Исключённые темы","digest.quality_review":"Проверка качества","digest.verify_sources":"Проверка источников","schedule.quiet_enabled":"Тихие часы","schedule.quiet_start":"Начало тихих часов","schedule.quiet_end":"Конец тихих часов","news_sources.telegram.channels":"Telegram-каналы","news_sources.telegram.enabled":"Telegram-источники","news_sources.rss_feeds":"RSS-ленты"};
+        const display=v=>typeof v==="boolean"?(v?"Включено":"Выключено"):v==null||v===""?"Не задано":Array.isArray(v)?v.map(x=>typeof x==="object"?JSON.stringify(x):String(x)).join(", "):typeof v==="object"?JSON.stringify(v):String(v);
+        for(const c of result.changes){const line=node("p",{});line.append(node("strong",{},labels[c.path]||c.path),node("div",{class:"assistant-plan-old"},"Было: "+display(c.old)),node("div",{},"Будет: "+display(c.value)));plan.append(line);}
+        plan.append(apply,cancel);log.append(plan);log.scrollTop=log.scrollHeight;
         cancel.onclick=()=>plan.remove();
         apply.onclick=async()=>{
           if(revision!==expected||dirty||saveInFlight){add("assistant","Настройки изменились. Запроси новый план.");return;}

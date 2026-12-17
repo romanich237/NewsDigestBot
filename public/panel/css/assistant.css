@@ -33,3 +33,14 @@ body.assistant-page .assistant-composer { margin-top:auto; position:sticky; bott
 
 .model-rows{display:grid;gap:8px;margin:8px 0}.model-row{display:grid;grid-template-columns:minmax(0,1fr) 44px 44px;gap:6px;align-items:center}.model-row input{min-width:0;width:100%;box-sizing:border-box}.model-row button{padding:0;min-height:44px}.model-results{display:grid;gap:8px;margin-top:8px}.model-catalog{display:grid;gap:4px;max-height:300px;overflow:auto;overscroll-behavior:contain}.model-catalog .check-option{display:flex;align-items:center;gap:10px;min-height:44px}.model-catalog .check-option span{min-width:0;overflow-wrap:anywhere}.model-catalog input[type=checkbox]{flex:0 0 auto;width:18px;height:18px}
 
+
+/* Independent scrolling conversation; composer never overlays messages. */
+body.assistant-page .assistant-chat{height:var(--assistant-height,65dvh);min-height:0;gap:10px;overflow:hidden}
+body.assistant-page .assistant-log{flex:1 1 0;min-height:0;max-height:none;overflow-y:auto;scrollbar-gutter:stable}
+body.assistant-page .assistant-composer{position:static;flex:0 0 auto;margin:0;padding:2px 2px max(8px,env(safe-area-inset-bottom,0px));align-items:stretch}
+.assistant-log > *{flex-shrink:0}
+.assistant-plan{align-self:flex-start;width:min(100%,760px);box-sizing:border-box}
+.assistant-plan p{margin:8px 0;font-size:14px;white-space:pre-wrap}
+.assistant-plan-title{font-weight:600;margin-bottom:8px}
+.assistant-plan-old{opacity:.65}
+@media(max-width:640px){body.assistant-page .assistant-composer{flex-direction:row}.assistant-send{width:auto}.assistant-composer textarea{min-height:48px}}
