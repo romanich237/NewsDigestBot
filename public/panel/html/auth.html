@@ -1,0 +1,19 @@
+<main id="login" class="login login-redesign">
+  <header class="auth-header">
+    <a href="/" class="auth-brand"><img src="/favicon.svg" width="36" height="36" alt=""><span>Новостной Джайдест</span></a>
+    <button type="button" class="secondary theme-toggle" data-theme-toggle>Светлая тема</button>
+  </header>
+  <div class="login-access">
+    <form id="loginForm">
+      <div class="auth-symbol" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg></div>
+      <h1>Вход в панель</h1>
+      <p class="auth-description">Управление новостями и публикациями</p>
+      <label for="password">Пароль</label>
+      <input id="password" type="password" autocomplete="current-password" placeholder="Введите пароль" required>
+      <button type="submit">Войти <span aria-hidden="true">→</span></button>
+      <div id="loginSecond" hidden><p>Подтверди вход в Telegram. Код для сверки: <strong id="loginCode"></strong></p><a id="loginLink" target="_blank" rel="noopener noreferrer">Открыть Telegram-бота</a></div>
+      <p id="loginError" role="alert"></p>
+    </form>
+  </div>
+  <footer class="auth-footer">Новостной Джайдест · Панель управления</footer>
+</main>

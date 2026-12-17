@@ -1,0 +1,7 @@
+/* Settings use spacing rather than repeated horizontal rules. */
+#editor .field{border-bottom:0;padding:12px 0}
+#editor .group .group{border-top:0;margin-top:16px;padding-top:8px}
+#editor .optional-content,#editor .source-setting{border-top:0}
+#editor .field:empty,#editor .group:empty,#editor .source-setting:empty,#editor .optional-content:empty{display:none}
+#editor .group > .field:last-child{padding-bottom:0}
+

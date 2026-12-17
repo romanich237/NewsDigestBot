@@ -20,17 +20,34 @@ const {
   verifyPassword,
 } = require("./security");
 
+const PANEL_ROUTES = new Set(["/","/overview","/overview/","/assistant","/assistant/","/publication","/publication/","/telegram","/telegram/","/ai","/ai/","/news","/news/","/digest","/digest/","/images","/images/","/schedule","/schedule/","/updates","/updates/","/monitoring","/monitoring/","/web","/web/"]);
 const STATIC_FILES = {
   "/favicon.svg": ["favicon.svg", "image/svg+xml"],
   "/favicon.ico": ["favicon.svg", "image/svg+xml"],
-  "/theme.js": ["theme.js", "text/javascript; charset=utf-8"],
-  "/theme.css": ["theme.css", "text/css; charset=utf-8"],
-  "/": ["index.html", "text/html; charset=utf-8"],
-  "/panel.js": ["panel.js", "text/javascript; charset=utf-8"],
-  "/panel-fields.js": ["panel-fields.js", "text/javascript; charset=utf-8"],
-  "/panel-editor.js": ["panel-editor.js", "text/javascript; charset=utf-8"],
-  "/style.css": ["style.css", "text/css; charset=utf-8"],
-  "/components.css": ["components.css", "text/css; charset=utf-8"],
+  "/js/core/state.js": ["js/core/state.js", "text/javascript; charset=utf-8"],
+  "/js/core/metadata.js": ["js/core/metadata.js", "text/javascript; charset=utf-8"],
+  "/js/core/api.js": ["js/core/api.js", "text/javascript; charset=utf-8"],
+  "/js/settings/fields.js": ["js/settings/fields.js", "text/javascript; charset=utf-8"],
+  "/js/core/navigation.js": ["js/core/navigation.js", "text/javascript; charset=utf-8"],
+  "/js/core/config.js": ["js/core/config.js", "text/javascript; charset=utf-8"],
+  "/js/pages/overview.js": ["js/pages/overview.js", "text/javascript; charset=utf-8"],
+  "/js/settings/connections.js": ["js/settings/connections.js", "text/javascript; charset=utf-8"],
+  "/js/core/auth.js": ["js/core/auth.js", "text/javascript; charset=utf-8"],
+  "/js/pages/assistant.js": ["js/pages/assistant.js", "text/javascript; charset=utf-8"],
+  "/js/core/bootstrap.js": ["js/core/bootstrap.js", "text/javascript; charset=utf-8"],
+  "/js/theme.js": ["js/theme.js", "text/javascript; charset=utf-8"],
+  "/js/panel-fields.js": ["js/panel-fields.js", "text/javascript; charset=utf-8"],
+  "/js/panel-editor.js": ["js/panel-editor.js", "text/javascript; charset=utf-8"],
+  "/css/style.css": ["css/style.css", "text/css; charset=utf-8"],
+  "/css/components.css": ["css/components.css", "text/css; charset=utf-8"],
+  "/css/theme.css": ["css/theme.css", "text/css; charset=utf-8"],
+  "/css/navigation.css": ["css/navigation.css", "text/css; charset=utf-8"],
+  "/css/auth.css": ["css/auth.css", "text/css; charset=utf-8"],
+  "/css/overview.css": ["css/overview.css", "text/css; charset=utf-8"],
+  "/css/assistant.css": ["css/assistant.css", "text/css; charset=utf-8"],
+  "/css/settings.css": ["css/settings.css", "text/css; charset=utf-8"],
+  "/css/responsive.css": ["css/responsive.css", "text/css; charset=utf-8"],
+  "/css/editor.css": ["css/editor.css", "text/css; charset=utf-8"],
 };
 
 function createWebServer(context) {
@@ -153,6 +170,11 @@ function createWebServer(context) {
 
     try {
       const url = new URL(req.url, "http://localhost");
+      if(req.method==="GET"&&PANEL_ROUTES.has(url.pathname)){
+        const read=name=>fs.readFileSync(path.join(publicDir,"html",name),"utf8");
+        const html=read("index.html").replace("<!-- AUTH -->",()=>read("auth.html")).replace("<!-- OVERVIEW -->",()=>read("overview.html"));
+        return send(200,html,"text/html; charset=utf-8");
+      }
       if (req.method === "GET" && Object.hasOwn(STATIC_FILES,url.pathname)) {
         const [file, type] = STATIC_FILES[url.pathname];
         return send(200, fs.readFileSync(path.join(publicDir, file)), type);

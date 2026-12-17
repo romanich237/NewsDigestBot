@@ -1,0 +1,51 @@
+/* Compact authentication layout, isolated from the dashboard. */
+.login.login-redesign {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
+  background: var(--bg);
+}
+.login-redesign[hidden] { display: none; }
+.auth-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 24px clamp(20px, 5vw, 64px);
+}
+.auth-brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font-size: 18px; font-weight: 650; }
+.auth-brand img { flex: none; border-radius: 10px; }
+.auth-header .theme-toggle { min-height: 44px; font-size: 12px; padding: 8px 12px; }
+.login-redesign .login-access { padding: 24px 20px; }
+.login-redesign .login-access form {
+  box-sizing: border-box;
+  max-width: 420px;
+  padding: 36px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+}
+.auth-symbol { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 15px; background: var(--soft); color: var(--accent); margin-bottom: 24px; }
+.login-redesign h1 { font-size: 30px; line-height: 1.2; letter-spacing: -.8px; margin: 0 0 8px; }
+.login-redesign .auth-description { font-size: 14px; line-height: 1.5; color: var(--muted); margin: 0 0 28px; }
+.login-redesign .login-access input { box-sizing: border-box; min-height: 50px; font-size: 16px; background: var(--bg); color: var(--text); }
+.login-redesign .login-access button { min-height: 50px; margin-top: 16px; border-radius: 10px; }
+.login-redesign #loginError { margin: 16px 0 0; overflow-wrap: anywhere; }
+.login-redesign #loginError:empty { display: none; }
+.login-redesign #loginSecond:not([hidden]) { margin-top: 20px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; overflow-wrap: anywhere; }
+.auth-footer { padding: 20px; text-align: center; color: var(--muted); font-size: 12px; }
+@media (max-width: 480px) {
+  .auth-header { padding: 18px 20px; }
+  .auth-brand { font-size: 15px; gap: 8px; }
+  .auth-brand img { width: 30px; height: 30px; }
+  .login-redesign .login-access { padding: 20px; align-items: center; }
+  .login-redesign .login-access form { padding: 24px; border-radius: 16px; }
+  .login-redesign h1 { font-size: 27px; }
+}
+@media (max-width: 340px) {
+  .auth-header { flex-wrap: wrap; }
+  .login-redesign .login-access form { padding: 18px; }
+}
+
