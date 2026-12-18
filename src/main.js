@@ -151,6 +151,8 @@ async function main() {
     };
   }
   async function runAndSend(chatId) {
+    if (config.telegram.posting_enabled === false)
+      throw new Error("Публикации в Telegram выключены в настройках.");
     if (restartQueued()) throw new Error("Перезапуск уже запланирован. Новые публикации временно приостановлены.");
     if (!ready)
       throw new Error("Сначала заверши настройку и включи бота в панели.");
@@ -233,6 +235,8 @@ async function main() {
     } finally { manualBusy=false; activeRuns--; await maybeRunPendingRestart(); }
   }
   async function publishPreview(entry) {
+    if (config.telegram.posting_enabled === false)
+      throw new Error("Публикации в Telegram выключены в настройках.");
     if (!ready || paused || applying || shutting || restarting)
       throw new Error("Сервис не подключён или обновляется.");
     if(manualBusy)throw new Error("Ручная операция уже выполняется.");
@@ -264,7 +268,7 @@ async function main() {
   async function checkUrgent(){
     const settings=config.schedule;
     const keywords=(settings.urgent_keywords||[]).map(x=>String(x).trim().toLowerCase()).filter(Boolean);
-    if(!settings.urgent_enabled||!keywords.length||urgentBusy||activeRuns||!ready||paused||applying||shutting||restarting||restartQueued()||!manualChannels().length)return;
+    if(config.telegram.posting_enabled===false||!settings.urgent_enabled||!keywords.length||urgentBusy||activeRuns||!ready||paused||applying||shutting||restarting||restartQueued()||!manualChannels().length)return;
     if(!settings.urgent_ignore_quiet&&quietNow(settings,Date.now()))return;
     urgentBusy=true;
     let entry;
@@ -287,7 +291,7 @@ async function main() {
   const urgentTimer=setInterval(()=>void checkUrgent(),5*60000);
   urgentTimer.unref?.();
   async function runScheduled() {
-    if(quietNow(config.schedule,Date.now()))return;
+    if(config.telegram.posting_enabled===false||quietNow(config.schedule,Date.now()))return;
     for (const id of targetIds()) {
       try {
         await runAndSend(id);

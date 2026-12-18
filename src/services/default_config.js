@@ -5,6 +5,7 @@ module.exports = () => ({
     "targets": [],
     "parse_mode": "HTML",
     "disable_web_page_preview": false,
+    "posting_enabled": true,
     "footer_text": "",
     "interactive_enabled": false,
     "post_buttons_enabled": true,

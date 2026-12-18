@@ -102,6 +102,7 @@ class TelegramSender {
     }).catch(error=>console.warn("[IMAGE]",error.message));
   }
   async publish(chatId, html, items, onPublished, image) {
+    if (this.cfg.posting_enabled === false) throw new Error("Публикации в Telegram выключены в настройках.");
     await this.pacer?.before(chatId);
     if(this.isPublished && items.some(entry=>this.isPublished(entry.item)))return;
     if (image) await this.sendImage(image, chatId);
@@ -174,6 +175,7 @@ class TelegramSender {
     return [
       "<b>⚙️ Настройки сервиса</b>",
       "",
+      `📣 Публикации в Telegram: <b>${this.cfg.posting_enabled !== false ? "включены" : "выключены"}</b>`,
       `⏱ Интервал сбора: <b>${escapeHtml(iv)}</b>`,
       `⏳ Пауза между постами: <b>${s.post_interval_min_minutes ? s.post_interval_min_minutes + "–" + s.post_interval_max_minutes + " мин" : "выключена"}</b>`,
       `🔗 Ссылка в тексте поста: <b>${d.show_source !== false ? "включена" : "выключена"}</b>`,
@@ -200,6 +202,12 @@ class TelegramSender {
   settingsKb() {
     const d = this.config.digest || {};
     return Markup.inlineKeyboard([
+      [
+        Markup.button.callback(
+          `📣 Публикации: ${this.cfg.posting_enabled !== false ? "ВКЛ" : "ВЫКЛ"}`,
+          "toggle_posting",
+        ),
+      ],
       [
         Markup.button.callback(
           `🔗 Ссылка в тексте: ${d.show_source !== false ? "ВКЛ" : "ВЫКЛ"}`,
@@ -485,6 +493,16 @@ class TelegramSender {
             { parse_mode: "HTML", ...this.settingsKb() },
           );
         });
+    });
+    this.bot.action("toggle_posting", async (ctx) => {
+      if (!this.isOperator(ctx)) return ctx.answerCbQuery("Нет доступа.");
+      this.cfg.posting_enabled = this.cfg.posting_enabled === false;
+      this.persist();
+      await ctx.answerCbQuery(this.cfg.posting_enabled ? "Публикации включены" : "Публикации выключены");
+      await ctx.editMessageText(this.settingsText(), {
+        parse_mode: "HTML",
+        ...this.settingsKb(),
+      }).catch(() => {});
     });
     this.bot.action("toggle_inline", async (ctx) => {
       if (!this.isAllowed(ctx)) return ctx.answerCbQuery("Нет доступа.");

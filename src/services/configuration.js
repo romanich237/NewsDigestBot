@@ -132,6 +132,10 @@ function validate(config, ready = false) {
   }
 
   fail(
+    typeof config.telegram.posting_enabled === "boolean",
+    "Публикации в Telegram: выбери да или нет",
+  );
+  fail(
     Array.isArray(config.telegram.targets),
     "Получатели должны быть списком",
   );
