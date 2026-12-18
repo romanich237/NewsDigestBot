@@ -220,6 +220,29 @@ class AppDatabase {
       GROUP BY service ORDER BY service`).all(`-${days} days`);
   }
 
+  dailyAiUsage(days = 30) {
+    const limit = Math.max(1, Math.min(365, Number(days) || 30));
+    const rows = this.db.prepare(`SELECT date(created_at) day,
+      SUM(prompt_tokens) prompt_tokens,
+      SUM(completion_tokens) completion_tokens,
+      SUM(total_tokens) total_tokens,
+      SUM(estimated_rub) estimated_rub
+      FROM api_usage
+      WHERE service IN ('custom','openai','gemini','backup_ai')
+        AND created_at >= datetime('now', ?)
+      GROUP BY date(created_at)
+      ORDER BY day`).all(`-${limit - 1} days`);
+    const byDay = new Map(rows.map(row => [row.day, row]));
+    const result = [];
+    const today = new Date();
+    for (let offset = limit - 1; offset >= 0; offset--) {
+      const date = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - offset));
+      const day = date.toISOString().slice(0, 10);
+      result.push(byDay.get(day) || {day, prompt_tokens:0, completion_tokens:0, total_tokens:0, estimated_rub:0});
+    }
+    return result;
+  }
+
   logEvent(eventType, chatId, userId, details = '') {
     this.db.prepare('INSERT INTO bot_events(event_type, chat_id, user_id, details) VALUES (?, ?, ?, ?)')
       .run(eventType, chatId != null ? String(chatId) : null, userId != null ? String(userId) : null, details);

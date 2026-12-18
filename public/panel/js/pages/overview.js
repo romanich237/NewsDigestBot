@@ -31,9 +31,87 @@ function renderPublicationJob(job) {
     }
   }
 }
+function renderUsageChart(history) {
+  const root = $("usageChart");
+  if (!root) return;
+  const rows = Array.isArray(history) ? history : [];
+  root.replaceChildren();
+  if (!rows.length) {
+    root.append(node("p",{class:"usage-chart-empty"},"Данных для графика пока нет."));
+    return;
+  }
+  let range = Number(root.dataset.range || 30);
+  const draw = () => {
+    root.dataset.range = String(range);
+    const data = rows.slice(-range);
+    const totalTokens = data.reduce((sum,row)=>sum+Number(row.total_tokens||0),0);
+    const totalRub = data.reduce((sum,row)=>sum+Number(row.estimated_rub||0),0);
+    const header = node("div",{class:"usage-chart-heading"});
+    const copy = node("div");
+    copy.append(node("h3",{},"Токены и расходы"),node("p",{},totalTokens.toLocaleString("ru-RU")+" токенов · "+totalRub.toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2})+" ₽"));
+    const controls = node("div",{class:"usage-chart-range","aria-label":"Период графика"});
+    for (const days of [7,30]) {
+      const button=node("button",{type:"button",class:days===range?"active":"secondary","aria-pressed":String(days===range)},days+" дней");
+      button.onclick=()=>{range=days;draw();};
+      controls.append(button);
+    }
+    header.append(copy,controls);
+    const width=760,height=280,left=54,right=58,top=20,bottom=42;
+    const plotWidth=width-left-right,plotHeight=height-top-bottom;
+    const maxTokens=Math.max(1,...data.map(row=>Number(row.total_tokens||0)));
+    const maxRub=Math.max(0.01,...data.map(row=>Number(row.estimated_rub||0)));
+    const ns="http://www.w3.org/2000/svg";
+    const svg=document.createElementNS(ns,"svg");
+    svg.setAttribute("viewBox",`0 0 ${width} ${height}`);
+    svg.setAttribute("role","img");
+    svg.setAttribute("aria-label",`За ${range} дней: ${totalTokens} токенов, ${totalRub.toFixed(2)} рубля`);
+    const add=(tag,attrs,text)=>{
+      const el=document.createElementNS(ns,tag);
+      for(const [key,value] of Object.entries(attrs||{}))el.setAttribute(key,String(value));
+      if(text!==undefined)el.textContent=text;
+      svg.append(el);
+      return el;
+    };
+    for(let i=0;i<=4;i++) {
+      const y=top+plotHeight*i/4;
+      add("line",{x1:left,y1:y,x2:width-right,y2:y,class:"chart-grid"});
+      add("text",{x:left-8,y:y+4,class:"chart-axis","text-anchor":"end"},Math.round(maxTokens*(1-i/4)).toLocaleString("ru-RU"));
+      add("text",{x:width-right+8,y:y+4,class:"chart-axis chart-axis-rub"},(maxRub*(1-i/4)).toLocaleString("ru-RU",{maximumFractionDigits:2})+" ₽");
+    }
+    const step=plotWidth/data.length;
+    const barWidth=Math.max(3,Math.min(18,step*0.58));
+    const points=[];
+    data.forEach((row,index)=>{
+      const x=left+step*(index+.5);
+      const tokens=Number(row.total_tokens||0),rub=Number(row.estimated_rub||0);
+      const barHeight=plotHeight*tokens/maxTokens;
+      const bar=add("rect",{x:x-barWidth/2,y:top+plotHeight-barHeight,width:barWidth,height:barHeight,rx:Math.min(4,barWidth/3),class:"chart-token-bar"});
+      const title=document.createElementNS(ns,"title");
+      title.textContent=`${new Date(row.day+"T00:00:00Z").toLocaleDateString("ru-RU")}: ${tokens.toLocaleString("ru-RU")} токенов, ${rub.toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2})} ₽`;
+      bar.append(title);
+      const y=top+plotHeight-plotHeight*rub/maxRub;
+      points.push(`${x},${y}`);
+      const every=range===7?1:5;
+      if(index%every===0||index===data.length-1)add("text",{x,y:height-16,class:"chart-axis chart-date","text-anchor":"middle"},new Date(row.day+"T00:00:00Z").toLocaleDateString("ru-RU",{day:"2-digit",month:"2-digit"}));
+    });
+    add("polyline",{points:points.join(" "),class:"chart-rub-line"});
+    data.forEach((row,index)=>{
+      const x=left+step*(index+.5),rub=Number(row.estimated_rub||0),y=top+plotHeight-plotHeight*rub/maxRub;
+      const point=add("circle",{cx:x,cy:y,r:range===7?4:2.5,class:"chart-rub-point"});
+      const title=document.createElementNS(ns,"title");
+      title.textContent=rub.toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2})+" ₽";
+      point.append(title);
+    });
+    const legend=node("div",{class:"usage-chart-legend"});
+    legend.append(node("span",{class:"tokens"},"Токены"),node("span",{class:"rub"},"Расходы, ₽"));
+    root.replaceChildren(header,svg,legend);
+  };
+  draw();
+}
 function renderApiStatistics(stats, fallback) {
   const root = $("report");
-  if (!stats) { root.textContent = fallback || "Нет данных"; return; }
+  if (!stats) { root.textContent = fallback || "Нет данных"; renderUsageChart([]); return; }
+  renderUsageChart(stats.history);
   const num = v => Number(v||0).toLocaleString("ru-RU");
   const money = v => Number(v||0).toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:8});
   const el = (tag,cls,text) => node(tag,cls?{class:cls}:{},text);

@@ -37,6 +37,7 @@ class ApiTracker {
   }
   summary() { return this.db.usageSummary(); }
   month() { return this.db.recentUsage(30); }
+  daily(days = 30) { return this.db.dailyAiUsage(days); }
 }
 module.exports = ApiTracker;
 

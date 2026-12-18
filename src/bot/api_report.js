@@ -21,7 +21,7 @@ function statistics(config, tracker) {
     out.rub += Number(s.estimated_rub)||0;
     return out;
   },{requests:0,tokens:0,usd:0,rub:0});
-  return {services,budget,quotas,totals,unpriced:services.some(s=>s.ai&&!s.priced)};
+  return {services,budget,quotas,totals,history:tracker.daily(30),unpriced:services.some(s=>s.ai&&!s.priced)};
 }
 function report(config,tracker) {
   const s=statistics(config,tracker);
