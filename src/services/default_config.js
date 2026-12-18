@@ -11,6 +11,7 @@ module.exports = () => ({
     "max_post_chars": 4096
   },
   "news_sources": {
+    "source_mode": "all",
     "rsshub":{"enabled":false,"base_url":"https://rsshub.app","routes":[]},
     "vk":{"enabled":false,"api_key":"","groups":[]},
     "hacker_news": {"enabled":false,"feed":"topstories","limit":20,"min_score":10},
@@ -132,6 +133,9 @@ module.exports = () => ({
     "emoji_catalog": [],
     "quality_review": true,
     "importance_enabled": true,
+    "interest_enabled": true,
+    "min_interest": 35,
+    "interest_weight": 0.45,
     "semantic_duplicates": true,
     "event_updates": true,
     "audience_region": "global",
@@ -145,7 +149,8 @@ module.exports = () => ({
     "access_key": "YOUR_UNSPLASH_ACCESS_KEY",
     "orientation": "landscape",
     "per_post": true,
-    "original_images": false
+    "original_images": true,
+    "open_sources": true
   },
   "network": {
     "public_proxy_fallback": {

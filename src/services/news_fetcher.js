@@ -392,6 +392,9 @@ class NewsFetcher {
     };
     const telegram=await this.fetchTelegram();
     const need=Math.max(1,cfg.items_count||1);
+    if (this.config.news_sources.source_mode === "telegram_only") {
+      return editorial(fresh(telegram), {...cfg, merge_similarity: cfg.dedup_similarity});
+    }
     if(!cfg.verify_sources&&!this.config.news_sources.rsshub?.enabled&&!this.config.news_sources.vk?.enabled&&cfg.semantic_duplicates===false&&fresh(telegram).length>=need)return editorial(fresh(telegram),{...cfg,merge_similarity:cfg.dedup_similarity});
     const [rss,custom,reddit,mastodon,googleNews]=await Promise.all([this.fetchRss(),this.fetchCustom(),this.fetchSocial("reddit"),this.fetchSocial("mastodon"),this.fetchSocial("google_news")]);
     let hn=[];

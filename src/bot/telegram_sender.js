@@ -94,10 +94,11 @@ class TelegramSender {
   async sendImage(item, chatId) {
     const image = await this.images.find(item);
     if (!image) return;
-    const caption = image.original ? `Изображение из <a href="${escapeHtml(image.authorUrl)}">${escapeHtml(image.author)}</a>` : `Фото: <a href="${escapeHtml(image.authorUrl)}">${escapeHtml(image.author)}</a> / <a href="${escapeHtml(image.providerUrl)}">Unsplash</a>`;
+    const caption = image.telegram ? undefined : image.original
+      ? `Изображение: <a href="${escapeHtml(image.authorUrl)}">${escapeHtml(image.author)}</a>`
+      : `Фото: <a href="${escapeHtml(image.authorUrl)}">${escapeHtml(image.author)}</a> / <a href="${escapeHtml(image.providerUrl)}">${escapeHtml(image.provider || "открытый источник")}</a>`;
     await this.bot.telegram.sendPhoto(chatId, image.url, {
-      caption,
-      parse_mode: "HTML",
+      ...(caption ? {caption, parse_mode: "HTML"} : {}),
     }).catch(error=>console.warn("[IMAGE]",error.message));
   }
   async publish(chatId, html, items, onPublished, image) {

@@ -42,6 +42,18 @@ function hasMedia(message) {
 function mediaCaption(text) {
   return /(?:^|[\n.!?]\s*)[\p{Emoji_Presentation}\s]*(?:кадры\s+(?:с|из|как|момент)|(?:на|в)\s+(?:фото|видео|кадрах|снимке)(?![\p{L}])|(?:фото|видео|снимки|кадры)\s*[:—-]|смотрите\s+(?:фото|видео)|(?:появились|опубликованы)\s+(?:кадры|фото|видео))/iu.test(text);
 }
+function postImage(message) {
+  const photo = message.find(".tgme_widget_message_photo_wrap").first();
+  const style = photo.attr("style") || "";
+  const match = style.match(/background-image\s*:\s*url\(['"]?([^'")]+)['"]?\)/i);
+  if (!match) return null;
+  try {
+    const url = new URL(match[1], "https://t.me");
+    return url.protocol === "https:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
 function parsePosts(html, channel, maxPosts = 20) {
   channel = normalizeChannel(channel);
   const $ = cheerio.load(html);
@@ -70,7 +82,7 @@ function parsePosts(html, channel, maxPosts = 20) {
     posts.set(url, {
       title, description: description.slice(0, 20000), url,
       publishedAt: new Date(published).toISOString(),
-      source, sourceType: "telegram"
+      source, sourceType: "telegram", originalImage: postImage(message)
     });
   });
   return [...posts.values()].sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)).slice(0, maxPosts);

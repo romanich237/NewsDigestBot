@@ -55,6 +55,8 @@ function renderField(key, value, parts, parent) {
   if (full === "openai") meta=["ChatGPT (OpenAI)","Ключ с platform.openai.com и модель API."];
   if (full === "gemini") meta=["Google Gemini","Ключ из Google AI Studio и модель API."];
   if (full === "telegram.max_post_chars") meta = ["Лимит публикации в Telegram","100–4096 видимых символов, включая подпись. Ограничение не влияет на другие соцсети."];
+  if (full === "images.provider") meta = ["Источник открытых фото","Unsplash использует ключ, а Wikimedia Commons работает без ключа."];
+  if (full === "images.access_key") meta = ["Unsplash Access Key","Необязателен при выборе Wikimedia или включённом резервном поиске открытых изображений."];
   if (full === "publication.vk.max_chars") meta = ["Лимит публикации ВКонтакте","100–4096 символов вместе со ссылкой на оригинал."];
   if (full === "publication.mastodon.max_chars") meta = ["Лимит публикации Mastodon","100–10000 символов вместе со ссылкой и хэштегами. Укажи не больше лимита своего сервера (обычно 500)."];
   if (parts[0] === "news_sources" && key === "language") meta = ["Язык новостей","Выбери язык материалов. Код сохраняется автоматически."];
@@ -228,6 +230,8 @@ function renderField(key, value, parts, parent) {
   let input;
   let choices = ENUMS[full];
   if(key==="audience_region") choices=[["global","Без региональных ограничений"],["ru","Россия"],["eu","Европейский союз"],["us","США"],["custom","Свои ограничения"]];
+  if(full==="news_sources.source_mode") choices=[["all","Все включённые источники"],["telegram_only","Только Telegram-каналы"]];
+  if(full==="images.provider") choices=[["unsplash","Unsplash с резервом Wikimedia"],["wikimedia","Только Wikimedia Commons"]];
   if(key==="audience_age") choices=[["adult","Взрослая"],["family","Семейная"]];
   if(full==="news_sources.hacker_news.feed") choices=[["topstories","Популярные"],["newstories","Новые"],["beststories","Лучшие"]];
   const localeField = parts[0] === "news_sources" && ["language","country"].includes(key) && ["newsapi","gnews","mediastack","google_news","currents"].includes(parts[1]);

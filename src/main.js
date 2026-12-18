@@ -168,7 +168,7 @@ async function main() {
       const fresh=db.filterUnpublished(all,config.digest.dedup_similarity||0.86,jaccard,config.digest.memory_days||30);
       const assessed=await require("./services/event_intelligence").assess(await fetcher.enrichArticles(fresh),db.eventHistory(chatId),generator.llm,config.digest);
       const items = await generator.generate(assessed);
-      if(config.digest.importance_enabled!==false)items.sort((a,b)=>(b.item.importance||0)-(a.item.importance||0));
+      if(config.digest.importance_enabled!==false||config.digest.interest_enabled!==false)items.sort((a,b)=>(b.item.editorialScore||b.item.importance||0)-(a.item.editorialScore||a.item.importance||0));
       if (!items.length) throw new Error("Новых подходящих новостей нет.");
       social.enqueue(items);
       await social.drain(()=>paused||shutting);

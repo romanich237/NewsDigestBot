@@ -311,9 +311,20 @@ function validate(config, ready = false) {
     "NewsAPI: выбери поддерживаемые категории",
   );
   fail(
-    ["unsplash"].includes(config.images.provider),
+    ["unsplash", "wikimedia"].includes(config.images.provider),
     "Фото: выбери поддерживаемый сервис",
   );
+  fail(
+    ["all", "telegram_only"].includes(config.news_sources.source_mode),
+    "Источники: выбери общий режим или только Telegram",
+  );
+  if (config.news_sources.source_mode === "telegram_only") {
+    fail(config.news_sources.telegram?.enabled === true, "Режим «Только Telegram»: включи Telegram-источник");
+    fail((config.news_sources.telegram?.channels || []).length > 0, "Режим «Только Telegram»: добавь хотя бы один канал");
+  }
+  fail(typeof config.digest.interest_enabled === "boolean", "Интересность: выбери да или нет");
+  number(config.digest.min_interest, 0, 100, "Минимальная интересность");
+  number(config.digest.interest_weight, 0, 1, "Вес интересности");
   fail(
     ["landscape", "portrait", "squarish"].includes(config.images.orientation),
     "Фото: выбери ориентацию",
@@ -406,10 +417,10 @@ function validate(config, ready = false) {
     number(config.web.port, 1, 65535, "Порт панели");
     fail(!missing(config.web.password), "Задай пароль панели");
   }
-  if (config.images.enabled)
+  if (config.images.enabled && config.images.provider === "unsplash" && config.images.open_sources === false)
     fail(
       !missing(config.images.access_key),
-      "Фото: введи Unsplash Access Key или выключи изображения",
+      "Фото: введи Unsplash Access Key, разреши открытые источники или выбери Wikimedia",
     );
   fail(
     Array.isArray(config.news_sources.custom),
