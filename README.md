@@ -126,4 +126,4 @@ NewsDigestBot/
 
 ## 💬 Связь
 
-Вопросы и предложения: [@femboychik237](https://t.me/femboychik237).
+Вопросы, предложения и помощь: [help@romanich237.dev](mailto:help@romanich237.dev).
