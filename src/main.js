@@ -207,8 +207,27 @@ async function main() {
       if(manualText) {
         const title=Array.from(manualText.split(/\n/).find(x=>x.trim())||manualText).slice(0,160).join('');
         const item={title,description:manualText,source:'Ручная новость',sourceType:'telegram',url:'manual:'+require('crypto').createHash('sha256').update(manualText).digest('hex'),publishedAt:new Date().toISOString()};
+        const links=[...new Set(manualText.match(/https:\/\/[^\s<>"']+/giu)||[])].slice(0,3).map(url=>url.replace(/[),.!?;]+$/u,""));
+        const articles=[];
+        for(const url of links){
+          try {
+            let image;
+            const text=await require("./services/article_parser").fetchArticle(url,{timeout_ms:10000,max_chars:10000},meta=>{image=meta.image;});
+            if(text){articles.push({url,text});if(image&&!item.originalImage)item.originalImage=image;}
+          }catch(error){console.warn("[MANUAL ARTICLE]",error.message);}
+        }
+        if(links.length&&!articles.length&&!manualText.replace(/https?:\/\/[^\s<>"']+/giu,"").trim())throw new Error("Не удалось прочитать статью. Отправь её текст вручную.");
+        item.articles=articles;
+        if(articles.length){
+          item.url=articles[0].url;
+          item.source=new URL(item.url).hostname;
+          item.sourceType="web";
+          item.description=manualText+"\n\n"+articles.map(a=>a.url+"\n"+a.text).join("\n\n");
+        }
         const entry=await manualGenerator.fitEntry(await manualGenerator.generateManual(item),{manual:true});
         if(!entry)throw new Error(manualGenerator.lastFitError==="review"?"Новость не прошла редакционную проверку. Проверь ограничения аудитории и доступность ИИ.":"Не удалось уложить новость в лимит символов с учётом подписи. Попробуй увеличить лимит в панели.");
+        const image=await new (require("./services/image_provider").ImageProvider)(config).find(entry);
+        if(image)entry.autoImage=image;
         return entry;
       }
       const all = channel

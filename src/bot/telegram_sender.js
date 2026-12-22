@@ -438,7 +438,7 @@ class TelegramSender {
       const mode=ctx.match[1];
       if(mode==="button"&&this.cfg.post_buttons_enabled===false)return ctx.reply("Кнопки отключены в веб-панели.");
       if(mode==="preview")return require("../services/manual_post").sendManual(this.bot.telegram,ctx.chat.id,this.formatSingle(preview.entry,1),preview.entry,this.config);
-      if(mode==="clear"){delete preview.entry.media;delete preview.entry.buttons;delete preview.entry.links;return ctx.reply("Вложения и ссылки удалены.");}
+      if(mode==="clear"){delete preview.entry.media;delete preview.entry.autoImage;delete preview.entry.buttons;delete preview.entry.links;return ctx.reply("Вложения и ссылки удалены.");}
       this.awaiting.set(ctx.chat.id,"editpost:"+mode+":"+ctx.match[2]);
       return ctx.reply({media:"Отправь фото, видео или документ.",button:"Название | https://ссылка | цвет (бесцветный, синий, зелёный, красный)",link:"Текст ссылки | https://ссылка"}[mode]);
     });
@@ -609,7 +609,7 @@ class TelegramSender {
         }catch(error){return ctx.reply(error.message);}
       }
       if(mode==="manual_news") {
-        if(txt.length<20||txt.length>16000)return ctx.reply("Отправь текст новости от 20 до 16000 символов.");
+        if((txt.length<20&&!/^https:\/\/\S+$/i.test(txt.trim()))||txt.length>16000)return ctx.reply("Отправь текст новости от 20 до 16000 символов.");
         try {await ctx.reply("📝 Обрабатываю новость…");await this.showManualPreview(ctx,undefined,txt,require("../services/manual_post").attachment(ctx.message));this.awaiting.delete(ctx.chat.id);}
         catch(error){await ctx.reply("⚠️ "+error.message);}
         return;

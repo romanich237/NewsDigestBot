@@ -28,6 +28,15 @@ function withLinks(html,entry,config,chatId) {
 async function sendManual(telegram,chatId,html,entry,config) {
   html=withLinks(html,entry,config,chatId);
   const keyboard=config.telegram.post_buttons_enabled!==false&&entry.buttons?.length?{inline_keyboard:entry.buttons.map(x=>[x])}:undefined;
+  if(!entry.media&&entry.autoImage?.url) {
+    const image=entry.autoImage;
+    const credit=!image.original&&image.authorUrl?`\n\nФото: <a href="${esc(image.authorUrl)}">${esc(image.author)}</a> (${esc(image.provider||"")})`:"";
+    const caption=html+credit;
+    try {
+      if(visibleLength(caption)<=1024&&config.ai?.format!=="rich_html")return await telegram.sendPhoto(chatId,image.url,{caption,parse_mode:"HTML",reply_markup:keyboard});
+      await telegram.sendPhoto(chatId,image.url,credit?{caption:credit.trim(),parse_mode:"HTML"}:{});
+    }catch(error){console.warn("[MANUAL IMAGE]",error.message);}
+  }
   if(entry.media) {
     const method={photo:"sendPhoto",video:"sendVideo",document:"sendDocument"}[entry.media.type];
     if(visibleLength(html)<=1024&&config.telegram.output_format!=="rich_html") {
